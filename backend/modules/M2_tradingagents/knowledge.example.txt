@@ -1,0 +1,5 @@
+Operator notes for the analysts (example: edit freely).
+- Stocks in NSE's ASM or GSM surveillance frameworks are high risk: say so explicitly.
+- Results days, RBI policy days and index expiry days cause gaps: be cautious about entries just before them.
+- Prefer liquid names; flag stocks with very low traded volume.
+- Our horizon is short: weigh the next few sessions more than long-term valuation.

@@ -1,0 +1,39 @@
+﻿# Python
+__pycache__/
+*.pyc
+
+# Virtual Environments
+.venv/
+venv/
+myenv/
+env/
+
+# Environment Variables & Secrets
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Databases & SQLite
+*.db
+*.sqlite3
+*.activity.sqlite3-wal
+*.activity.sqlite3-shm
+
+# Logs & Debugging
+logs/
+*.log
+
+# Paper trading ledger and the Dhan scrip master download
+paper_ledger.json
+paper_ledgers/
+security_id_list.csv
+
+# pip install -r requirements.txt
+# python -m venv myenv
+#  .\myenv\Scripts\activate
+# python main.py
+
+# add to backend/.gitignore
+data/
+.env

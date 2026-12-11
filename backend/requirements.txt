@@ -1,0 +1,36 @@
+# =============================================================================
+# Module 2 (modules/M2_tradingagents) - every package it needs, in ONE place.
+# Merge these lines into your backend's requirements file (or keep this file):
+#     pip install -r requirements.txt
+# Versions are the ones the module's tests were run with (Python 3.11+).
+# The TradingAgents source itself is NOT pip-installed: it is vendored inside the module.
+# =============================================================================
+
+# --- agent framework (LangChain / LangGraph) ---
+langgraph==1.2.19
+langgraph-checkpoint-sqlite==3.1.3
+langchain-core==1.7.5
+
+# --- LLM providers: install all three; switching provider is then only an env var ---
+langchain-openai==1.7.4          # OpenAI + every OpenAI-compatible API (Groq, DeepSeek, Ollama, OpenRouter, ...)
+langchain-anthropic==1.7.10      # Claude
+langchain-google-genai==4.4.2    # Gemini
+
+# --- market data + indicators ---
+yfinance==1.8.0
+stockstats==0.6.10
+pandas==3.1.1
+
+# --- supporting libraries used by TradingAgents / this module ---
+pydantic==2.14.2
+python-dotenv==1.2.4
+requests==2.34.2
+pytz==2026.6
+python-dateutil==4.0.0
+cryptography==50.0.2
+markdown-it-py==4.2.0
+packaging==26.3
+typing_extensions==4.16.0
+
+# --- API, persistence, market data and authenticated sessions ---
+-r requirements-api.txt
