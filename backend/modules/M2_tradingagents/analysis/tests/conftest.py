@@ -17,7 +17,7 @@ from app.shared.contracts import (
     SelectionMode,
 )
 from app.shared.database import create_engine_for_database, create_session_factory
-from app.shared.migrations import migrate_database
+from modules.pipeline.storage import initialize_database
 
 
 class FakeCandidateLookup:
@@ -33,8 +33,8 @@ class FakeCandidateLookup:
 @pytest.fixture
 def analysis_context(tmp_path: Path):
     database = tmp_path / "ai-analysis.db"
-    migrate_database(database, backup_dir=tmp_path / "backups")
     engine = create_engine_for_database(database)
+    initialize_database(engine)
     sessions = create_session_factory(engine)
     candidate_id = uuid4()
     batch_id = uuid4()

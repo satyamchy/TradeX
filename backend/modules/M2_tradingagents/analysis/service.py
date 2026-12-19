@@ -91,6 +91,7 @@ class AIAnalysisService:
         provider: AnalysisProvider,
         portfolio_provider: PortfolioSnapshotProvider | None = None,
         provider_version: str = "0.7.1",
+        provider_name: ProviderName = ProviderName.TRADING_AGENTS,
     ):
         self._jobs = jobs
         self._repository = repository
@@ -99,6 +100,7 @@ class AIAnalysisService:
         self._provider = provider
         self._portfolio_provider = portfolio_provider
         self._provider_version = provider_version
+        self._provider_name = provider_name
 
     @observed("M2", "queued")
     async def request_analysis(
@@ -135,8 +137,8 @@ class AIAnalysisService:
         owner_id: int,
         idempotency_key: str,
     ) -> AnalysisJobReceipt:
-        if request.provider is not ProviderName.TRADING_AGENTS:
-            raise InvalidAnalysisRequest("Only the TRADING_AGENTS provider is registered")
+        if request.provider is not self._provider_name:
+            raise InvalidAnalysisRequest(f"Only the {self._provider_name.value} provider is registered")
         if not idempotency_key.strip() or len(idempotency_key) > 128:
             raise InvalidAnalysisRequest("A 1–128 character idempotency key is required")
         if request.analysis_date > datetime.now(ZoneInfo("Asia/Kolkata")).date():
@@ -248,7 +250,7 @@ class AIAnalysisService:
             )
             analysis_start = perf_counter()
             provider_output = await self._provider.analyze(provider_request)
-            result = _normalize_result(provider_request, provider_output, started_at)
+            result = _normalize_result(provider_request, provider_output, started_at, self._provider_name)
             self._repository.complete(
                 result,
                 provider_version=provider_output.provider_version,
@@ -353,6 +355,7 @@ def _normalize_result(
     request: AnalysisProviderRequest,
     output: AnalysisProviderOutput,
     started_at: datetime,
+    provider_name: ProviderName = ProviderName.TRADING_AGENTS,
 ) -> AnalysisResult:
     raw_rating = output.source_rating
     direction = output.direction or AnalysisDirection(normalize_direction(raw_rating))
@@ -369,7 +372,7 @@ def _normalize_result(
         candidate_id=request.candidate_id,
         symbol=request.instrument.symbol,
         analysis_ticker=request.instrument.analysis_ticker or request.instrument.symbol,
-        provider=ProviderName.TRADING_AGENTS,
+        provider=provider_name,
         provider_version=output.provider_version,
         profile_key=request.profile.key,
         profile_version=request.profile.version,

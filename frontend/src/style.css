@@ -1,0 +1,173 @@
+@import "tailwindcss";
+
+body {
+    background: #0a1019;
+    color: #a8b6ca;
+    font: 14px/1.6 "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums
+}
+
+.shell {
+    display: grid;
+    grid-template-columns: 210px 1fr;
+    min-height: 100vh
+}
+
+.mini {
+    grid-template-columns: 80px 1fr
+}
+
+aside,
+header,
+section {
+    background: #111b29;
+    border: 1px solid #223043;
+    padding: 18px
+}
+
+aside b,
+h2,
+h1 {
+    font-size: 23px;
+    color: #eff5ff;
+    font-weight: 600
+}
+
+nav {
+    margin-top: 32px
+}
+
+nav a {
+    display: block;
+    padding: 9px 12px;
+    border-radius: 6px;
+    margin-bottom: 3px
+}
+
+nav a.active,
+strong {
+    color: #64ebc6;
+    background: #153a38
+}
+
+header,
+.controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap
+}
+
+header {
+    padding: 14px 3%;
+    font-size: 13px
+}
+
+strong {
+    padding: 3px 9px;
+    border-radius: 5px;
+    letter-spacing: 1px
+}
+
+main {
+    padding: 24px 3%;
+    max-width: 1500px;
+    margin: auto
+}
+
+section,
+.notice {
+    border-radius: 9px;
+    margin-bottom: 14px
+}
+
+h1 {
+    margin-bottom: 20px
+}
+
+h3 {
+    margin: 18px 0 10px;
+    color: #dbe5f4;
+    font-weight: 600
+}
+
+.notice {
+    background: #31281c;
+    color: #ffd28a;
+    padding: 12px 16px
+}
+
+table {
+    width: 100%;
+    white-space: nowrap;
+    text-align: left;
+    font-size: 13px
+}
+
+td,
+th {
+    padding: 9px 14px;
+    border-bottom: 1px solid #243245
+}
+
+th {
+    text-transform: capitalize;
+    color: #92a7c2
+}
+
+td {
+    color: #e1e9f5
+}
+
+span,
+.gain,
+section a {
+    color: #59dbb7
+}
+
+.loss {
+    color: #ff838b
+}
+
+button,
+input,
+select {
+    border: 1px solid #33445b;
+    background: #0c1522;
+    color: white;
+    padding: 7px 10px;
+    border-radius: 6px;
+    max-width: 100%
+}
+
+button {
+    cursor: pointer;
+    background: #204947
+}
+
+button:hover,
+nav a:hover {
+    background: #28515a
+}
+
+p,
+.controls {
+    margin-bottom: 14px
+}
+
+@media(max-width:760px) {
+    .shell {
+        display: block
+    }
+
+    nav {
+        display: flex;
+        overflow: auto;
+        margin: 6px 0 0;
+        white-space: nowrap
+    }
+
+    aside {
+        padding: 10px
+    }
+}

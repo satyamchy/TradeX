@@ -1,0 +1,100 @@
+﻿import {useState} from 'react'
+import {useScanner,useSearch} from '../hooks/useScanner'
+import type {Row} from '../services/api'
+import {Results} from './Results'
+import './scanner.css'
+
+type Desk=ReturnType<typeof useScanner>
+const ranges:Record<string,string>={
+ minPrice:'Min price ₹',maxPrice:'Max price ₹',minVolume:'Relative vol ×',minTurnover:'Turnover ₹',
+ minRsi:'Min RSI',maxRsi:'Max RSI',minChange:'Min change %',maxChange:'Max change %',
+ minScore:'Min score',limit:'Top stocks'
+}
+
+function Search({config:q,update}:{config:Row,update:(r:Row)=>void}){
+ const [term,type]=useState('')
+ const found=useSearch(term)
+ const add=(name:string)=>{
+   update({symbols:[...new Set([...q.symbols,name])],
+     mode:q.mode==='AUTOMATIC'&&q.universe!=='Watchlist'?'HYBRID':q.mode})
+   type('')
+ }
+ return <div>
+ <div className="controls">
+ <input placeholder="Search company or NSE symbol" value={term} onChange={e=>type(e.target.value)} size={32}/>
+ {/^[a-z0-9&.-]{1,24}$/i.test(term.trim())&&<button onClick={()=>add(term.trim().toUpperCase())}>Add exact symbol</button>}
+ {q.symbols.map((s:string)=><button key={s} onClick={()=>update({symbols:q.symbols.filter((x:string)=>x!==s)})}>{s} ×</button>)}
+ </div>
+ {term&&<div className="suggest">{found.isFetching?'Searching…':found.error?.message||found.data?.rows.map((r:Row)=>
+ <button key={r.symbol} onClick={()=>add(r.symbol)}>{r.symbol} · {r.company}</button>)}</div>}
+ </div>
+}
+
+function Configure({desk:d}:{desk:Desk}){
+ const [q,set]=useState<Row>(d.defaults)
+ const [name,rename]=useState('')
+ const update=(r:Row)=>set({...q,...r})
+ const select=(key:string,title:string,options:(string|number)[])=>
+ <label>{title}<select value={q[key]} onChange={e=>update({[key]:key==='minutes'?+e.target.value:e.target.value})}>
+ {options.map(v=><option key={v}>{v}</option>)}</select></label>
+ const toggle=(key:string,title:string)=><label className="check"><input type="checkbox" checked={q[key]} onChange={e=>update({[key]:e.target.checked})}/> {title}</label>
+ return <section>
+ <div className="controls">
+ {select('mode','Selection',['AUTOMATIC','MANUAL','HYBRID'])}
+ {q.mode!=='MANUAL'&&select('universe','Universe',d.universes)}
+ {select('provider','Data source',['Yahoo','Dhan'])}
+ {select('minutes','Minutes',[5,15])}
+ {select('horizon','Research horizon',['INTRADAY','SWING'])}
+ <label>Saved profiles<select value="" onChange={e=>{if(e.target.value){set(d.profiles[e.target.value]);rename(e.target.value)}}}>
+ <option value="">Load profile…</option>{Object.keys(d.profiles).map(k=><option key={k}>{k}</option>)}</select></label>
+ </div>
+ <Search config={q} update={update}/>
+ <p>{q.mode==='MANUAL'?'Manual picks bypass filters. Freshness and valid data are still required.':q.mode==='HYBRID'?'Manual picks are added to the ranked shortlist.':'Automatic mode ranks qualifying stocks only.'} Save a profile to reuse its watchlist.</p>
+ <div className="controls">{toggle('momentum','Momentum')}{toggle('unusual','Unusual volume')}
+ {q.momentum&&<>{toggle('aboveVwap','Above VWAP')}{toggle('bullish','EMA 9 > 21')}{toggle('strongSector','Strong sector when available')}</>}</div>
+ <div className="fields">{Object.entries(ranges).map(([key,title])=><label key={key}>{title}
+ <input type="number" step="any" placeholder="Unlimited" value={q[key]??''} onChange={e=>update({[key]:e.target.value===''?null:+e.target.value})}/></label>)}</div>
+ <details><summary>Ranking weights · total must equal 100</summary>
+ <div className="fields">{Object.keys(q.weights).map(k=><label key={k}>{k}<input type="number" min="0" max="100" value={q.weights[k]}
+ onChange={e=>update({weights:{...q.weights,[k]:+e.target.value}})}/></label>)}</div>
+ <p>Score measures profile fit. Volume reaches full points at 3×, momentum at +3%, EMA spread at one ATR and turnover at ₹10 crore. Breakout requires a close above prior high and resistance. Sector and relative performance cap at +2 percentage points. Missing comparisons score zero.</p></details>
+ <div className="controls">
+ <label className="check"><input type="checkbox" checked={q.forward>0} onChange={e=>update({forward:e.target.checked?1:0})}/> Auto-forward top matches</label>
+ {q.forward>0&&<input aria-label="Forward count" type="number" min={1} max={q.limit} value={q.forward} onChange={e=>update({forward:+e.target.value})}/>}
+ <input placeholder="Profile name" value={name} onChange={e=>rename(e.target.value)}/>
+ <button disabled={!name.trim()||d.pending} onClick={()=>d.save(name.trim(),q)}>Save profile</button>
+ <button onClick={()=>{set(d.defaults);rename('')}}>Reset filters</button></div>
+ <div className="controls"><button className="primary" disabled={d.busy||d.pending} onClick={()=>d.run(q)}>Run scanner</button>
+ {d.busy&&<button onClick={d.stop} disabled={d.pending}>Stop scanner</button>}
+ <button onClick={d.refresh}>Refresh results</button>
+ <small>Completed candles · data may be delayed · local Module 2 research only · no orders</small></div>
+ </section>
+}
+
+export default function Scanner({live}:{live?:Row}){
+ const d=useScanner(live)
+ const s=d.current
+ return <div className="scanner">
+ {d.error&&<div className="notice">{d.error.message}</div>}
+ {d.defaults&&d.universes?<Configure desk={d}/>:!d.error&&'Loading scanner…'}
+ {d.message&&<div role="status" className="notice">{d.message}</div>}
+ <div className="controls"><h3>Scan history · IST</h3>
+ <select value={s?.id||''} onChange={e=>d.choose(e.target.value)}>
+ {s&&!d.history.some((r:Row)=>r.id===s.id)&&<option value={s.id}>{s.stage}</option>}
+ {d.history.map((r:Row)=><option key={r.id} value={r.id}>{r.started.slice(0,19)} · {r.config.mode} · {r.status}</option>)}</select></div>
+ {s&&<section aria-live="polite">
+ <div className="controls"><strong>{s.stage} · {s.progress}%</strong>{s.config.provider} · {s.config.minutes}m · {s.membership} · {s.elapsed}s</div>
+ <progress value={s.progress} max="100"/>
+ <p>{s.processed} / {s.total} processed · {s.successful} usable · {s.failures} failed · {s.calls} batch calls · {s.retries} retries · {s.selected} selected · {s.forwarded} analysed</p>
+ {s.note&&<p>{s.note}</p>}
+ {s.benchmark===false&&<p>Nifty comparison unavailable. Relative and sector points are zero.</p>}
+ {s.error&&<div className="notice">{s.error}</div>}
+ {s.status==='NO_MATCHES'&&<p>No stocks meet this profile. Inspect all rows below for failed conditions.</p>}
+ <details><summary>Execution stages and rejection counts</summary>
+ <p>{s.events.join(' → ')}</p>{Object.entries(s.reasons||{}).map(([k,v])=><div key={k}>{k} · {String(v)}</div>)}
+ <pre>{JSON.stringify(s.config,null,2)}</pre></details>
+ </section>}
+ {s&&s.status!=='RUNNING'&&d.rows.length>0&&<Results key={s.id} scan={s} rows={d.rows} send={d.forward} pending={d.pending}/>}
+ </div>
+}
+
