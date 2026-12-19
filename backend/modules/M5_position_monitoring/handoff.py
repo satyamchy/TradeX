@@ -6,7 +6,7 @@ from typing import Protocol
 from uuid import UUID
 
 from modules.M6_activity.events import scope
-from modules.M4_execution.service import ExecutionServiceProtocol
+from modules.contracts import ExecutionResult
 from modules.M5_position_monitoring.schemas import (
     MarketObservation,
     MonitorRules,
@@ -17,6 +17,10 @@ from modules.contracts import ApprovedOrderIntent, PositionEvaluation
 from app.shared.identifiers import position_id_for
 from app.shared.logging import bind_log_context, reset_log_context
 from modules.M5_position_monitoring.schemas import ConfirmedOpenPosition
+
+
+class ExecutionServiceProtocol(Protocol):
+    async def reconcile_order(self, order_id: UUID, *, owner_id: int) -> ExecutionResult: ...
 
 
 class ApprovedIntentReader(Protocol):

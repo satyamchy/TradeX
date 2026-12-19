@@ -16,7 +16,7 @@ from modules.M5_position_monitoring.schemas import (
 from modules.M5_position_monitoring.service import PositionMonitoringService
 from app.shared.contracts import PositionStatus
 from app.shared.database import create_engine_for_database, create_session_factory
-from app.shared.migrations import migrate_database
+from modules.pipeline.storage import initialize_database
 
 
 NOW = datetime(2026, 10, 31, 9, 30, tzinfo=timezone.utc)
@@ -25,8 +25,9 @@ NOW = datetime(2026, 10, 31, 9, 30, tzinfo=timezone.utc)
 @pytest.fixture
 def monitoring_context(tmp_path: Path):
     database = tmp_path / "position-monitor.db"
-    migrate_database(database, backup_dir=tmp_path / "backups")
+
     engine = create_engine_for_database(database)
+    initialize_database(engine)
     sessions = create_session_factory(engine)
     repository = SqlAlchemyTriggerRepository(sessions)
     service = PositionMonitoringService(triggers=repository, clock=lambda: NOW)

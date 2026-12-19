@@ -1,4 +1,4 @@
-﻿import { useAudit } from './hooks/useAudit'
+import { useAudit } from './hooks/useAudit'
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, type Row } from './services/api'
@@ -21,7 +21,7 @@ export function Paper({ wallets, activity = false }: { wallets: Row, activity?: 
     return <>
         <div className="controls"><select value={wallet} onChange={e => select(e.target.value)}>
             <option value="DEMO">DEMO · synthetic replay</option><option value="NSE">NSE · Dhan candles, simulated fills</option></select>
-            EMA 9/21 · 5 min · ₹0.05 paper tick · zero costs</div>
+            EMA 9/21 · 5 min · ₹0.05 paper tick · estimated charges on long exits</div>
         <Summary s={s} />
         {activity ? <History key={wallet} s={s} /> : <Controls key={wallet} wallet={wallet} s={s} />}
     </>
@@ -73,4 +73,3 @@ function History({ s }: { s: Row }) {
         <Table rows={audit.data?.rows.filter((r: Row) => JSON.stringify(r).toLowerCase().includes(filter.toLowerCase()))} />
     </>
 }
-

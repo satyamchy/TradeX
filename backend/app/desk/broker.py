@@ -1,13 +1,13 @@
-﻿"""Read-only Dhan adapter. Only allowlisted fields leave the server."""
+"""Read-only Dhan adapter. Only allowlisted fields leave the server."""
 import os
 from dhanhq import dhanhq
 from app.trading.nse_session import now_ist
 
 BOOKS = {
-    "Orders": ("get_order_list", "orderId tradingSymbol transactionType quantity filledQty price averageTradedPrice orderStatus updateTime"),
-    "Positions": ("get_positions", "tradingSymbol netQty costPrice buyAvg sellAvg realizedProfit unrealizedProfit productType"),
-    "Holdings": ("get_holdings", "tradingSymbol totalQty availableQty avgCostPrice isin"),
-    "Trades": ("get_trade_book", "orderId tradingSymbol transactionType tradedQuantity tradedPrice exchangeTime"),
+    "Orders": ("get_order_list", "orderId tradingSymbol exchangeSegment securityId productType transactionType remainingQuantity quantity filledQty price averageTradedPrice orderStatus updateTime"),
+    "Positions": ("get_positions", "tradingSymbol securityId exchangeSegment netQty costPrice buyAvg sellAvg realizedProfit unrealizedProfit productType"),
+    "Holdings": ("get_holdings", "tradingSymbol securityId exchange totalQty availableQty avgCostPrice isin"),
+    "Trades": ("get_trade_book", "orderId tradingSymbol exchangeSegment securityId productType transactionType tradedQuantity tradedPrice exchangeTime"),
 }
 
 
@@ -47,6 +47,11 @@ class DhanBroker:
                     raise
                 except Exception:
                     result[name] = None
+            for enrich in (self.portfolio_quotes,self.purchase_history):
+                try:
+                    enrich(result)
+                except Exception:
+                    result[enrich.__name__+"Unavailable"] = True
             return result
         except PermissionError:
             return {"status": "Authentication failed · replace the Dhan token in backend/.env and restart"}
@@ -103,3 +108,48 @@ class DhanBroker:
                              priorClose=levels.get("close")))
         return rows
 
+
+    def portfolio_quotes(self, account: dict) -> None:
+        """One snapshot for equity exposures. ALL holdings need a verified NSE mapping."""
+        securities = {}
+        instruments = []
+        for book in ("Positions","Holdings"):
+            for item in account.get(book) or []:
+                segment = item.get("exchangeSegment") or item.get("exchange")
+                sid = str(item.get("securityId") or "")
+                if not sid.isdigit():
+                    continue
+                if segment=="ALL":
+                    try:
+                        if str(self.resolve(item["tradingSymbol"])) != sid:
+                            continue
+                        segment = "NSE_EQ"
+                    except Exception:
+                        continue
+                segment = {"NSE":"NSE_EQ","BSE":"BSE_EQ"}.get(segment,segment)
+                if segment not in ("NSE_EQ","BSE_EQ"):
+                    continue
+                instruments.append((item,segment,sid))
+                securities.setdefault(segment,set()).add(int(sid))
+        if not securities:
+            return
+        payload = self.read("quote_data",{k:sorted(v) for k,v in securities.items()})
+        packets = payload.get("data",payload)
+        for item,segment,sid in instruments:
+            packet = packets.get(segment,{}).get(sid,{})
+            item.update(ltp=packet.get("last_price"),quoteSegment=segment,
+                        lastTrade=packet.get("last_trade_time"),quotedAt=now_ist().isoformat())
+
+    def purchase_history(self, account:dict) -> None:
+        """Fetch a bounded recent fill history. Missing provenance stays unknown."""
+        from datetime import timedelta
+        from time import monotonic
+        if not account.get("Holdings"):
+            return
+        if monotonic()>=getattr(self,"history_due",0):
+            self.history_due = monotonic()+1800
+            today = now_ist().date()
+            fields = BOOKS["Trades"][1].split()
+            rows = self.read("get_trade_history",str(today-timedelta(days=29)),str(today),0)
+            self.recent_trades = [{k:r.get(k) for k in fields} for r in rows if isinstance(r,dict)]
+        account["RecentTrades"] = getattr(self,"recent_trades",[])

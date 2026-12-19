@@ -1,4 +1,4 @@
-﻿"""Single-position paper simulation with atomic state and event writes."""
+"""Single-position paper simulation with atomic state and event writes."""
 import json
 import sqlite3
 from contextlib import contextmanager
@@ -6,7 +6,7 @@ from decimal import Decimal as D
 from uuid import uuid4
 from app.trading.nse_session import now_ist, is_nse_cash_session_open
 from .strategy import price, signal, ist
-from .risk import check
+from .risk import check, sale_terms, validate_sale
 from .analytics import performance
 
 
@@ -141,7 +141,7 @@ class PaperBroker:
                         s["mode"]="Emergency"
                 elif action=="exit" or s["mode"]=="Emergency":
                     why="Manual exit"
-                elif new:
+                elif new and not pos.get("managed") and not pos.get("lossRequest") and not pos.get("holdExits"):
                     opening=price(b["open"])
                     if low<=stop if direction==1 else high>=stop:
                         why,out="Stop",min(opening,stop) if direction==1 else max(opening,stop)
@@ -155,8 +155,31 @@ class PaperBroker:
                         candidate=entry-direction*D(pos["distance"])
                         if direction*(candidate-stop)>0:
                             pos["stop"]=str(candidate)
+                if why and pos["side"]=="BUY" and pos.get("managed"):
+                    pending = db.execute("SELECT json_extract(data,'$.approval.id') FROM guardian WHERE id=?",
+                                         (pos["trace"],)).fetchone()
+                    if pending and pending[0]:
+                        s["message"] = "Loss approval required · open Positions"
+                        return save()
                 if why:
                     pnl=direction*(out-D(pos["entry"]))*pos["quantity"]
+                    if pos["side"]=="BUY":
+                        # Stop, reversal, emergency and manual exits use the same loss gate.
+                        qty = pos["quantity"]
+                        out = min(out,entry)
+                        terms = sale_terms(pos["entry"],qty,out)
+                        if D(terms["net"])<0:
+                            if not pos.get("lossRequest"):
+                                pos["lossRequest"] = dict(id=str(uuid4()),limit=str(out),quantity=qty,
+                                    created=now_ist().isoformat(),reason=why,**terms)
+                                event("M5","Loss approval required · open Positions",net=terms["net"])
+                                self.guardian_event(db,s,"Loss approval required",net=terms["net"],reason=why)
+                            return save()
+                        if pos.get("lossRequest"):
+                            return save()
+                        pnl = D(validate_sale(pos["entry"],qty,qty,out,entry)["net"])
+                        self.guardian_event(db,s,"Paper LIMIT filled",pnl=str(pnl),quantity=qty,
+                                            fees=terms["fees"],limit=str(out),reason=why)
                     s.update(position=None,cash=str(D(s["cash"])+pnl),daily=str(D(s["daily"])+pnl))
                     event("M5","FILLED · "+why,pnl=str(pnl),price=str(out),quantity=pos["quantity"],strategy=pos["strategy"])
                 return save()
@@ -184,9 +207,43 @@ class PaperBroker:
                     s["count"]+=1
                     s["position"]=dict(side=side,entry=str(entry),quantity=qty,stop=str(stop),
                         target=str(target),distance=str(distance),trace=trace,day=s["day"],
-                        strategy="EMA 9/21" if auto else "Manual")
+                        strategy="EMA 9/21" if auto else "Manual",opened=t.isoformat(),
+                        reason=sig["reason"] if auto else "")
                     event("M5","FILLED · "+side,price=str(entry),quantity=qty)
             return save()
 
 
 
+
+    @staticmethod
+    def guardian_event(db,s,action,**fields):
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='guardian_events'").fetchone():
+            from modules.M5_position_monitoring.agents.position_guardian.store import record
+            record(db,dict(id=s["position"]["trace"],symbol=s["symbol"]),action,**fields)
+
+    @staticmethod
+    def guarded_fill(db, row, quantity, limit, approved=None):
+        """Atomic, marketable paper LIMIT fill. Never calls the real order gateway."""
+        from .risk import validate_sale
+        terms = validate_sale(row["average"],row["available"],quantity,limit,D(row["price"]),approved)
+        if row.get("wallet"):
+            name = row["wallet"]
+            s = PaperBroker.read(db,name)
+            pos = s["position"]
+            if (not pos or pos["side"]!="BUY" or pos["trace"]!=row["id"] or
+                    pos["quantity"]!=row["quantity"] or s["mark"]!=row["price"]):
+                raise ValueError("Position changed. Refresh before selling")
+            pnl = D(terms["net"])
+            s["cash"] = str(D(s["cash"])+pnl)
+            s["daily"] = str(D(s["daily"])+pnl)
+            pos["quantity"] -= quantity
+            pos.pop("lossRequest",None)
+            if pos["quantity"]==0:
+                s["position"] = None
+            s["message"] = "Guardian paper LIMIT filled"
+            db.execute("UPDATE wallets SET state=? WHERE id=?",(json.dumps(s),name))
+            event = dict(at=now_ist().isoformat(),symbol=s["symbol"],trace=pos["trace"],
+                         module="M5",action=s["message"],quantity=quantity,price=str(limit),
+                         strategy=pos["strategy"],pnl=str(pnl),fees=terms["fees"])
+            db.execute("INSERT INTO events VALUES (?,?,?)",(name,pos["trace"],json.dumps(event)))
+        return terms

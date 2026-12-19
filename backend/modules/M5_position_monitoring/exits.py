@@ -8,7 +8,7 @@ from uuid import UUID
 
 from modules.M6_activity.tracking import observed
 from modules.M3_decision_engine.schemas import ExitEvaluationRequest
-from modules.M4_execution.schemas import ExecutionResult
+from modules.contracts import ExecutionResult
 from modules.M5_position_monitoring.schemas import PositionEvaluation
 from modules.contracts import DecisionResult, DecisionStatus, ExecutionMode
 from app.shared.logging import bind_log_context, reset_log_context
@@ -49,6 +49,8 @@ class PositionExitWorkflow:
         strategy_version: str,
         mode: ExecutionMode,
     ) -> PositionExitOutcome:
+        if mode is ExecutionMode.LIVE:
+            raise InvalidExitCandidate("Legacy triggers cannot authorize live exits without protected pricing")
         if evaluation.action != "EXIT_CANDIDATE" or evaluation.trigger_id is None:
             raise InvalidExitCandidate("a persisted monitoring exit trigger is required")
         if not security_id or confirmed_open_quantity <= 0 or average_price <= 0:

@@ -1,4 +1,5 @@
-﻿import Scanner from '../scanner/Scanner'
+import {Guardian} from '../Guardian'
+import Scanner from '../scanner/Scanner'
 import { Paper, Summary } from '../Paper'
 import { Study } from '../Study'
 import { Market } from '../Market'
@@ -23,7 +24,7 @@ export default function AppRoutes() {
     'Strategies and Signals': <Study />, Backtesting: <Study test />,
     Trading: <Paper wallets={d.wallets} />, 'Activity and Analytics': <Paper wallets={d.wallets} activity />,
     Funds: funds,
-    ...Object.fromEntries(books.map(name => [name, <Table rows={a[name]} />])),
+    ...Object.fromEntries(books.map(name => [name, ['Positions','Holdings'].includes(name)?<Guardian book={name} rows={d.guardian||[]} account={a} exits={d.guardianExits||[]}/>:<Table rows={a[name]} />])),
     Settings: <section><h3>Dhan connection</h3><p>{a.status}</p><p>Set DHAN_CLIENT_ID and DHAN_ACCESS_TOKEN in backend/.env, then restart TradeX. Credentials stay on the server.</p><p>Strategy only · Live orders disabled</p><a href="/docs">Open API explorer ↗</a></section>
   }
   const path = (name: string) => name === 'Stock Scanner' ? '/scanner' : name === 'Dashboard' ? '/' : '/' + name.toLowerCase().replaceAll(' ', '-')
@@ -32,13 +33,7 @@ export default function AppRoutes() {
       <nav>{Object.keys(pages).map(name => <NavLink key={name} title={name} to={path(name)}>{mini ? name.slice(0, 2) : name}</NavLink>)}</nav></aside>
     <div className="min-w-0"><header><strong>PAPER</strong> NSE weekday hours · {d.session ? 'Open' : 'Closed'} <span className="ml-auto">{online ? '● Streaming' : 'Reconnecting…'}</span> Dhan · {a.status === 'Connected' ? 'Connected' : 'Offline'}</header>
       <main>{isError && <div className="notice">Connection lost · displayed balances may be stale</div>}{a.status !== 'Connected' && <div className="notice">{a.status}</div>}
+        {d.guardian?.filter((r:any)=>r.approval).map((r:any)=><div className="notice" key={r.id}><NavLink to={path(r.book)}>{r.symbol} · loss exit pending · review in {r.book} →</NavLink></div>)}
         <Routes>{Object.entries(pages).map(([name, page]) => <Route key={name} path={path(name)} element={<><h1>{name}</h1>{page}</>} />)}</Routes>
       </main></div></div>
 }
-
-
-
-
-
-
-
