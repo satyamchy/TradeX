@@ -13,5 +13,4 @@ if not exist frontend\node_modules\.bin\vite.cmd (
 )
 call npm.cmd --prefix frontend run build || exit /b 1
 cd backend
-echo TradeX dashboard http://127.0.0.1:8000/
-.venv\Scripts\python.exe -m uvicorn app.desk.main:app --host 127.0.0.1 --port 8000 --workers 1
+.venv\Scripts\python.exe -m config.run
