@@ -1,5 +1,5 @@
 """Read-only Dhan adapter. Only allowlisted fields leave the server."""
-import os
+
 from dhanhq import dhanhq
 from app.trading.nse_session import now_ist
 
@@ -12,10 +12,9 @@ BOOKS = {
 
 
 class DhanBroker:
-    """One SDK session shared by all local browser tabs."""
+    """One SDK session per account."""
 
-    def __init__(self):
-        client, token = os.getenv("DHAN_CLIENT_ID"), os.getenv("DHAN_ACCESS_TOKEN")
+    def __init__(self, client=None, token=None):
         self.sdk = dhanhq(client, token) if client and token else None
         if self.sdk:
             self.sdk.timeout = 5
@@ -34,7 +33,7 @@ class DhanBroker:
     def account(self) -> dict:
         """Validate credentials with funds and independently refresh each book."""
         if not self.sdk:
-            return {"status": "Offline · set DHAN_CLIENT_ID and DHAN_ACCESS_TOKEN in backend/.env and restart"}
+            return {"status": "Offline · connect Dhan in Settings"}
         try:
             data = self.read("get_fund_limits")
             result = dict(status="Connected", synced=now_ist().isoformat(timespec="seconds"),
@@ -54,7 +53,7 @@ class DhanBroker:
                     result[enrich.__name__+"Unavailable"] = True
             return result
         except PermissionError:
-            return {"status": "Authentication failed · replace the Dhan token in backend/.env and restart"}
+            return {"status": "Authentication failed · replace the Dhan token in Settings"}
         except BlockingIOError:
             return {"status": "Dhan rate limited · retrying in 60 seconds"}
         except Exception:

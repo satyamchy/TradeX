@@ -1,6 +1,6 @@
 ﻿import unittest
 from unittest.mock import patch, Mock
-from fastapi.testclient import TestClient
+from test_auth import authenticated
 from app.desk.main import app
 from app.desk.broker import DhanBroker
 
@@ -27,7 +27,7 @@ class BrokerTests(unittest.TestCase):
 
     @patch.dict("os.environ", DHAN_ACCESS_TOKEN="")
     def test_start(self):
-        with TemporaryDirectory() as folder, patch.dict("os.environ", TRADEX_LEDGER=str(Path(folder)/"wallet.db")), TestClient(app) as c:
+        with TemporaryDirectory() as folder, patch.dict("os.environ", TRADEX_LEDGER=str(Path(folder)/"wallet.db")), authenticated(app) as c:
             self.assertEqual(c.get("/api/v1/snapshot").status_code, 200)
             self.assertEqual(c.get("/").status_code, 200)
             for _ in range(2):
@@ -52,7 +52,7 @@ class MarketTests(unittest.TestCase):
 
     @patch.dict("os.environ", DHAN_ACCESS_TOKEN="")
     def test_market_offline(self):
-        with TemporaryDirectory() as folder, patch.dict("os.environ", TRADEX_LEDGER=str(Path(folder)/"wallet.db")), TestClient(app) as c:
+        with TemporaryDirectory() as folder, patch.dict("os.environ", TRADEX_LEDGER=str(Path(folder)/"wallet.db")), authenticated(app) as c:
             self.assertEqual(c.post("/api/v1/market",json={"symbol":"TCS"}).status_code,422)
             self.assertEqual(c.post("/api/v1/market",json={"symbol":"DEMO"}).json()["source"],"Synthetic replay")
 
@@ -156,15 +156,15 @@ class PaperTests(unittest.TestCase):
         self.assertIsNone(self.wallet.snapshot("DEMO")["position"])
 
     def test_rest(self):
-        with patch.dict("os.environ",TRADEX_LEDGER=str(self.path),DHAN_ACCESS_TOKEN=""), TestClient(app) as c:
+        with patch.dict("os.environ",TRADEX_LEDGER=str(self.path),DHAN_ACCESS_TOKEN=""), authenticated(app) as c:
             body=dict(wallet="DEMO",action="BUY",key=str(uuid4()))
-            self.assertEqual(c.post("/api/v1/paper",json=body).status_code,422)
+            self.assertEqual(c.post("/api/v1/paper",json=body,headers={"X-TradeX":""}).status_code,403)
             response=c.post("/api/v1/paper",json=body,headers={"X-TradeX":"local"})
             self.assertIn("FILLED",response.json()["message"])
             for name in ("signals","backtest"):
                 self.assertEqual(c.post("/api/v1/"+name,json={"symbol":"DEMO"}).status_code,200)
-            self.assertEqual(c.get("/docs").status_code,200)
-            self.assertEqual(c.get("/openapi.json").status_code,200)
+            self.assertEqual(c.get("/docs").status_code,404)
+            self.assertEqual(c.get("/openapi.json").status_code,404)
 
 
     def test_rules(self):
@@ -189,7 +189,7 @@ class PaperTests(unittest.TestCase):
         b.sdk.quote_data.assert_called_once_with({"NSE_EQ":[1,2]})
 
     def test_scan_health_and_audit(self):
-        with patch.dict("os.environ",TRADEX_LEDGER=str(self.path),DHAN_ACCESS_TOKEN=""), TestClient(app) as c:
+        with patch.dict("os.environ",TRADEX_LEDGER=str(self.path),DHAN_ACCESS_TOKEN=""), authenticated(app) as c:
             self.assertTrue(c.get("/api/v1/health").json()["ready"])
             response=c.post("/api/v1/scan",json={"symbols":["DEMO","XYZ"]})
             rows=response.json()["rows"]

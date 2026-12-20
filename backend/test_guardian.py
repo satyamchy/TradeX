@@ -8,7 +8,7 @@ from unittest import TestCase
 from unittest.mock import Mock,patch
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
+from test_auth import authenticated
 from app.desk.main import app
 from app.desk.broker import DhanBroker
 from app.desk.paper import PaperBroker
@@ -183,7 +183,7 @@ class GuardianTests(TestCase):
         broker.sdk.place_order.assert_not_called()
 
     def test_rest_and_wallet(self):
-        with TestClient(app,headers={"X-TradeX":"local"}) as c:
+        with authenticated(app,headers={"X-TradeX":"local"}) as c:
             c.post("/api/v1/paper",json=dict(wallet="DEMO",action="BUY",quantity=5,key=str(uuid4())))
             url="/api/v1/guardian"
             item=c.get(url).json()["rows"][0]

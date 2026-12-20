@@ -1,1 +1,1 @@
-export { default } from './routes/AppRoutes'
+export { default } from './Auth'

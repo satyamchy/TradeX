@@ -6,7 +6,7 @@ from .models import Profile,Forward,UNIVERSES
 def desk(request:Request):
     if request.method=="POST" and request.headers.get("x-tradex")!="local":
         raise HTTPException(403,"Use the local dashboard")
-    return request.app.state.scanner
+    return request.state.desk.scanner
 
 
 router = APIRouter(prefix="/api/v1",tags=["Stock scanner"])

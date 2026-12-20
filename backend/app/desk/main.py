@@ -1,24 +1,18 @@
-"""Local, single-user TradeX dashboard."""
+"""Authenticated TradeX dashboard."""
 import asyncio
 from contextlib import asynccontextmanager
-from pathlib import Path
 
-from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request, HTTPException
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from app.trading.nse_session import is_nse_cash_session_open
 from .broker import DhanBroker
 from .scanner.service import Scanner
-from .scanner.routes import router as scanner_router
 from fastapi.responses import RedirectResponse
 from .worker import single_worker
 from .market import Market
-from .router import router, step
+from .router import step
 from .paper import PaperBroker
 from modules.M5_position_monitoring.agents.position_guardian.service import GuardianService
-from modules.M5_position_monitoring.agents.position_guardian.store import recent
-from modules.M5_position_monitoring.agents.position_guardian.routes import router as guardian_router
 from modules.M6_activity import events
 from modules.M6_activity.store import ActivityStore
 from hashlib import sha256
@@ -26,7 +20,18 @@ from time import perf_counter
 from app.trading.nse_session import now_ist
 from uuid import uuid4
 import logging
-import os
+from types import SimpleNamespace
+from sqlalchemy import select
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from config.database import connect, ledger, bind_ledger, migrate_ownership
+from config.init_db import initialize
+from config.settings import hosts, origins, ROOT, cookie
+from config.auth_middleware import guard, identity
+from models.accounts import User, Broker
+from app.shared.security import decrypt_secret
+from routes import auth_routes, broker_routes, user_routes, trading_routes
 
 
 async def monitor(state):
@@ -51,13 +56,7 @@ async def scheduled(guardian):
             logging.exception("Guardian scheduled analysis failed")
         await asyncio.sleep(30)
 
-ROOT = Path(__file__).resolve().parents[2]
-load_dotenv(ROOT / ".env")
-account = {"status": "Checking Dhan…"}
-
-
-async def refresh(broker,guardian):
-    global account
+async def refresh(broker,guardian,state):
     while True:
         latest = await asyncio.to_thread(broker.account)
         try:
@@ -66,57 +65,89 @@ async def refresh(broker,guardian):
             logging.exception("Guardian reconciliation failed")
             await asyncio.to_thread(guardian.sync,{})
         latest.pop("RecentTrades",None)
-        account = latest
-        await asyncio.sleep(15 if account["status"] == "Connected" else 60)
+        state.account = latest
+        await asyncio.sleep(15 if latest["status"] == "Connected" else 60)
+
+
+
+class Desks:
+    def __init__(self, db):
+        self.db = db
+        self.items = {}
+        self.lock = asyncio.Lock()
+
+    async def get(self, user):
+        async with self.lock:
+            if user.id in self.items:
+                return self.items[user.id]
+            with self.db() as db:
+                current = db.get(User,user.id)
+                if not current.active or current.role == "VIEWER":
+                    raise HTTPException(403)
+                row = db.get(Broker,user.id)
+                client = decrypt_secret(row.client) if row else ""
+                token = decrypt_secret(row.token) if row else ""
+            path = bind_ledger(user)
+            state = SimpleNamespace(account={"status":"Checking Dhan"})
+            state.paper = PaperBroker(path)
+            state.paper.owner_id = 1 if user.legacy else int(user.id[:15],16)
+            state.market = Market(DhanBroker(client,token))
+            state.scanner = Scanner(state.paper,state.market)
+            scope = sha256(client.encode()).hexdigest()[:20]
+            state.guardian = GuardianService(state.paper,state.market,scope)
+            migrate_ownership(path,user.id)
+            state.activity = ActivityStore.open(path)
+            sink = events.install(state.activity)
+            try:
+                with events.scope(owner=state.paper.owner_id):
+                    state.tasks = [asyncio.create_task(scheduled(state.guardian)),
+                                   asyncio.create_task(monitor(state)),
+                                   asyncio.create_task(refresh(DhanBroker(client,token),state.guardian,state))]
+            finally:
+                events.restore(sink)
+            self.items[user.id] = state
+            return state
+
+    async def stop(self, uid):
+        async with self.lock:
+            state = self.items.pop(uid,None)
+            if not state:
+                return
+            state.scanner.cancel.set()
+            for task in state.tasks:
+                task.cancel()
+            await asyncio.gather(*state.tasks,return_exceptions=True)
+            if state.scanner.thread:
+                await asyncio.to_thread(state.scanner.thread.join)
+            if state.activity:
+                await asyncio.to_thread(state.activity.stop)
 
 
 @asynccontextmanager
 async def lifespan(app):
-    app.state.market = Market(DhanBroker())
-    path = Path(os.getenv("TRADEX_LEDGER", ROOT / "data/desk.sqlite3"))
-    path.parent.mkdir(parents=True,exist_ok=True)
-    with single_worker(path):
-        async with running(app,path):
+    db = app.state.db = connect()
+    desks = app.state.desks = Desks(db)
+    ledger().parent.mkdir(parents=True,exist_ok=True)
+    with single_worker(ledger()):
+        try:
+            initialize(db)
+            with db() as session:
+                users = session.scalars(select(User).where(User.active,User.role!="VIEWER")).all()
+            for user in users:
+                await desks.get(user)
             yield
+        finally:
+            for uid in list(desks.items):
+                await desks.stop(uid)
+            db.kw["bind"].dispose()
 
 
-@asynccontextmanager
-async def running(app,path):
-    global account
-    account = {"status": "Checking Dhan…"}
-    app.state.paper = PaperBroker(path)
-    app.state.scanner = Scanner(app.state.paper,app.state.market)
-    scope = sha256(os.getenv("DHAN_CLIENT_ID","").encode()).hexdigest()[:20]
-    app.state.guardian = GuardianService(app.state.paper,app.state.market,scope)
-    app.state.activity = ActivityStore.open(path)
-    token = events.install(app.state.activity)
-    research = asyncio.create_task(scheduled(app.state.guardian))
-    worker = asyncio.create_task(monitor(app.state))
-    task = asyncio.create_task(refresh(DhanBroker(),app.state.guardian))
-    try:
-        yield
-    finally:
-        scanner = app.state.scanner
-        scanner.cancel.set()
-        if scanner.thread:
-            await asyncio.to_thread(scanner.thread.join)
-        worker.cancel()
-        task.cancel()
-        research.cancel()
-        await asyncio.gather(worker,task,research,return_exceptions=True)
-        events.restore(token)
-        if app.state.activity:
-            await asyncio.to_thread(app.state.activity.stop)
+app = FastAPI(title="TradeX", lifespan=lifespan,openapi_url=None)
 
 
-app = FastAPI(title="TradeX · Local paper desk", lifespan=lifespan)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
-
-
-@app.get("/api/v1/health")
-async def health():
-    """Dashboard readiness is independent of Dhan availability."""
-    return dict(ready=dist.joinpath("index.html").exists(), dhan=account["status"],execution="PAPER")
+@app.exception_handler(RequestValidationError)
+async def invalid(request, exc):
+    return JSONResponse({"detail":[{"loc":e["loc"],"msg":e["msg"]} for e in exc.errors()]},422)
 
 
 @app.middleware("http")
@@ -136,34 +167,47 @@ async def audit(request, call_next):
             row = dict(at=now_ist().isoformat(timespec="seconds"),module=modules[action],
                        action=action,status=status,ms=round((perf_counter()-started)*1000,1),
                        requestId=uuid4().hex[:12])
-            await asyncio.to_thread(app.state.paper.record,row)
+            await asyncio.to_thread(request.state.desk.paper.record,row)
+
+
+
+app.middleware("http")(guard)
+app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,
+                   allow_methods=["GET","POST"],allow_headers=["Content-Type","X-TradeX"])
+app.add_middleware(TrustedHostMiddleware,allowed_hosts=hosts)
+
+
+@app.get("/api/v1/health")
+async def health(request: Request):
+    return dict(ready=True,dhan=request.state.desk.account["status"],execution="PAPER")
 
 
 @app.get("/api/v1/activity")
-def activity():
-    """Latest API calls, excluding credentials, bodies, query strings and market ticks."""
-    return {"rows":app.state.paper.activity()}
+def activity(request: Request):
+    return {"rows":request.state.desk.paper.activity()}
 
 
 @app.get("/api/v1/snapshot")
-async def snapshot():
-    """Return Dhan funds and account books without any authentication material."""
-    wallets = {name: await asyncio.to_thread(app.state.paper.snapshot,name) for name in ("DEMO","NSE")}
-    guardian = await asyncio.to_thread(app.state.guardian.view)
-    exits = await asyncio.to_thread(recent,app.state.paper,app.state.guardian.scope)
-    return dict(account=account, guardian=guardian, guardianExits=exits, scanner=app.state.scanner.current, wallets=wallets, session=is_nse_cash_session_open())
+async def snapshot(request: Request):
+    return await trading_routes.snapshot(request.state.desk,request.state.user.role)
 
 
 @app.websocket("/api/v1/events")
 async def desk_events(ws: WebSocket):
-    if ws.headers.get("origin") != "http://" + ws.headers.get("host", ""):
-        return await ws.close()
-    await ws.accept()
+    if ws.headers.get("origin") not in origins:
+        return await ws.close(code=4403)
+    state = ws.app.state
     try:
         while True:
-            await ws.send_json(await snapshot())
+            user, _, target = await asyncio.to_thread(identity,state.db,ws.cookies.get(cookie()),ws.url.path)
+            desk = await state.desks.get(target)
+            if ws.application_state.name == "CONNECTING":
+                await ws.accept()
+            await ws.send_json(await trading_routes.snapshot(desk,user.role))
             await asyncio.sleep(2)
-    except (WebSocketDisconnect, OSError):
+    except HTTPException as exc:
+        await ws.close(code=4000+exc.status_code)
+    except (WebSocketDisconnect,OSError):
         pass
 
 
@@ -172,9 +216,8 @@ def scanner_page():
     return RedirectResponse("/#/scanner")
 
 
-app.include_router(scanner_router)
-app.include_router(guardian_router)
-app.include_router(router)
+for module in (auth_routes,user_routes,broker_routes,trading_routes):
+    app.include_router(module.router)
 dist = ROOT.parent / "frontend/dist"
 if dist.exists():
     app.mount("/", StaticFiles(directory=dist, html=True))

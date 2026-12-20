@@ -1,7 +1,6 @@
 """Single-position paper simulation with atomic state and event writes."""
 import json
-import sqlite3
-from contextlib import contextmanager
+from config.database import ledger_transaction
 from decimal import Decimal as D
 from uuid import uuid4
 from app.trading.nse_session import now_ist, is_nse_cash_session_open
@@ -26,20 +25,13 @@ class PaperBroker:
             db.execute("CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY)")
             db.execute("CREATE TABLE IF NOT EXISTS audit (payload TEXT)")
             db.execute("CREATE INDEX IF NOT EXISTS event_wallet ON events(id)")
-            db.execute("PRAGMA user_version=1")
+            db.execute("PRAGMA user_version=2")
             for name in ["DEMO","NSE"]:
                 db.execute("INSERT OR IGNORE INTO wallets VALUES (?,?)",
                            (name,json.dumps(initial("DEMO" if name=="DEMO" else "RELIANCE"))))
 
-    @contextmanager
     def transaction(self):
-        db = sqlite3.connect(self.path, timeout=4)
-        try:
-            with db:
-                db.execute("BEGIN IMMEDIATE")
-                yield db
-        finally:
-            db.close()
+        return ledger_transaction(self.path)
 
     def record(self, row):
         with self.transaction() as db:

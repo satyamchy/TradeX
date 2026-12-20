@@ -12,3 +12,7 @@ websockets>=12
 python-dotenv>=1
 yfinance>=0.2.65,<2
 curl_cffi>=0.7
+
+PyJWT>=2.10,<3
+psycopg[binary]>=3.2,<4
+cryptography>=44

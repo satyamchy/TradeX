@@ -1,10 +1,6 @@
 ﻿"""Read-only evidence collection. No execution capability is available to inference."""
-import json
-import sqlite3
 from datetime import datetime
 from decimal import Decimal as D
-from pathlib import Path
-from os import getenv
 
 from app.trading.nse_session import IST,now_ist,is_nse_cash_session_open
 from .schemas import Evidence
@@ -26,34 +22,6 @@ def recent(timestamp,seconds):
         return 0 <= (now_ist()-t).total_seconds() <= seconds
     except (ValueError,TypeError):
         return False
-
-
-def provenance(order,symbol):
-    """Only an exact owner, LIVE Dhan buy order and ticker can supply an original thesis."""
-    path = getenv("GUARDIAN_HISTORY_DB")
-    owner = getenv("GUARDIAN_HISTORY_OWNER")
-    if not order or not path or not owner:
-        return {}
-    try:
-        from contextlib import closing
-        with closing(sqlite3.connect(Path(path).resolve().as_uri()+"?mode=ro",uri=True)) as db:
-            found = db.execute("""SELECT d.strategy_key,d.reason_codes_json,a.result_json
-              FROM execution_orders e JOIN approved_order_intents i ON i.order_intent_id=e.order_intent_id
-              JOIN trade_decisions d ON i.decision_id=d.decision_id
-              LEFT JOIN analysis_runs a ON a.analysis_id=d.analysis_id
-              WHERE e.owner_id=? AND i.owner_id=e.owner_id AND d.owner_id=e.owner_id
-              AND e.broker_order_id=? AND d.symbol=? AND e.execution_mode='LIVE'
-              AND upper(e.broker) IN ('DHAN','DHANHQ') AND d.status='BUY_APPROVED' LIMIT 2""",
-              (owner,str(order),symbol)).fetchall()
-        if len(found)==1:
-            strategy,reasons,result = found[0]
-            reports = json.loads(result or "{}").get("reports",{})
-            return dict(strategy=strategy,reason=", ".join(json.loads(reasons)),
-                        original=str(reports.get("market",""))[:1500],news=str(reports.get("news",""))[:700],
-                        sentiment=str(reports.get("social",""))[:700])
-    except (sqlite3.Error,ValueError,TypeError,AttributeError):
-        pass
-    return {}
 
 
 def broker_rows(account,scope):
@@ -99,7 +67,7 @@ def broker_rows(account,scope):
                 product=product,quantity=qty,available=available,average=str(cost) if cost else None,
                 price=str(mark) if mark else None,observed=raw.get("lastTrade"),source="Dhan · paper mirror",
                 purchased=latest.get("exchangeTime"),buyOrder=latest.get("orderId"),
-                pending=pending,blocked=reason,quotedAt=raw.get("quotedAt"),**provenance(latest.get("orderId"),symbol)))
+                pending=pending,blocked=reason,quotedAt=raw.get("quotedAt")))
     return out
 
 
@@ -139,4 +107,3 @@ def evidence(row,market):
         reason=row["settings"]["reason"] or row.get("reason") or "Unknown",
         strategy=row.get("strategy"),original=row.get("original"),news=row.get("news"),
         sentiment=row.get("sentiment"),indicators=indicators)
-

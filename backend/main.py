@@ -17,8 +17,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from modules.M2_tradingagents import analyze_stock
-from modules.M2_tradingagents.profiles import PROFILES
+if __name__ != "__main__":
+    from app.desk.main import app
 
 
 def _check_runtime() -> None:
@@ -48,6 +48,8 @@ def _check_runtime() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from modules.M2_tradingagents import analyze_stock
+    from modules.M2_tradingagents.profiles import PROFILES
     parser = argparse.ArgumentParser(prog="python main.py", description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("symbol", nargs="?", help="one stock, e.g. RELIANCE")

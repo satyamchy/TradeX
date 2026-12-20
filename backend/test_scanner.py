@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from unittest import TestCase
 from unittest.mock import patch
-from fastapi.testclient import TestClient
+from test_auth import authenticated
 from app.desk.main import app
 from app.desk.scanner.indicators import describe
 from app.desk.scanner.models import Profile
@@ -45,8 +45,8 @@ class ScannerTests(TestCase):
         self.path = Path(folder.name)
         self.enterContext(patch.dict("os.environ",TRADEX_LEDGER=str(self.path/"desk.db"),DHAN_ACCESS_TOKEN=""))
         self.enterContext(patch("app.desk.scanner.service.now_ist",return_value=NOW))
-        self.c = self.enterContext(TestClient(app,headers=HEADERS))
-        self.s = app.state.scanner
+        self.c = self.enterContext(authenticated(app,headers=HEADERS))
+        self.s = next(iter(app.state.desks.items.values())).scanner
         self.fake = Fixture()
         self.s.providers["Yahoo"] = Cached(self.fake)
         self.s.index.load = lambda n:({s:dict(symbol=s,company="Alpha "+s,sector="Tech")

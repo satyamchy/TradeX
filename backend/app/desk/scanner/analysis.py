@@ -59,6 +59,7 @@ class TechnicalProvider:
 
 
 async def analyse(store,row):
+    owner = store.paper.owner_id
     engine = create_engine_for_database(store.paper.path)
     try:
         tables = [Base.metadata.tables[name] for name in ("candidate_batches","stock_candidates","analysis_jobs","analysis_runs")]
@@ -73,10 +74,10 @@ async def analyse(store,row):
             candidates=candidates,profiles=AnalysisProfileRegistry([profile]),
             provider=TechnicalProvider(store),provider_name=ProviderName.LOCAL_TECHNICAL)
         key = f"screen:{row['scanId']}:{row['symbol']}"
-        job = jobs.get_by_idempotency(key,owner_id=1)
+        job = jobs.get_by_idempotency(key,owner_id=owner)
         if not job:
             batch = await candidates.create_candidates(CreateCandidatesRequest(
-                selection_mode="MANUAL",symbols=[row["symbol"]],horizon=row["horizon"]),owner_id=1)
+                selection_mode="MANUAL",symbols=[row["symbol"]],horizon=row["horizon"]),owner_id=owner)
             if not batch.candidates:
                 raise ValueError("Symbol rejected by M1")
             candidate = batch.candidates[0].candidate_id
@@ -85,8 +86,8 @@ async def analyse(store,row):
                 analysis_date=datetime.fromisoformat(row["timestamp"]).date(),horizon=row["horizon"],
                 analysis_profile_key=profile.key,analysis_profile_version=profile.version,save_html_report=False)
             job = await StockSelectionAnalysisWorkflow(candidates,service).request_candidate_analysis(
-                candidate,request,owner_id=1,idempotency_key=key)
-        result = await service.get_analysis(job.analysis_id,owner_id=1)
+                candidate,request,owner_id=owner,idempotency_key=key)
+        result = await service.get_analysis(job.analysis_id,owner_id=owner)
         if not result:
             result = await service.run_analysis_job(job.analysis_id)
         return dict(id=str(result.analysis_id),direction=result.direction.value,

@@ -1,7 +1,7 @@
 ﻿"""SQLite state and event writes share the dashboard's immediate transaction."""
 import json
 from app.trading.nse_session import now_ist
-from modules.M6_activity.events import emit,scope,STANDALONE_OWNER
+from modules.M6_activity.events import emit,scope
 from uuid import uuid5,NAMESPACE_URL
 from .schemas import Rules
 
@@ -31,7 +31,7 @@ def record(db,row,action,**details):
     db.execute("INSERT INTO guardian_events VALUES (?,?)",(key,json.dumps(event)))
     safe = {k:v for k,v in event.items() if k not in ("report","settings")}
     db.execute("INSERT INTO audit VALUES (?)",(json.dumps(safe),))
-    with scope(owner=STANDALONE_OWNER,correlation=uuid5(NAMESPACE_URL,key),symbol=row["symbol"]):
+    with scope(correlation=uuid5(NAMESPACE_URL,key),symbol=row["symbol"]):
         emit("M5",action,outputs=safe)
 
 

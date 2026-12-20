@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import bcrypt
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException, Request
@@ -26,10 +27,11 @@ def password_matches(password: str, password_hash: str) -> bool:
 
 
 def _fernet() -> Fernet:
-    if not settings.credentials_key:
+    key = os.getenv("CREDENTIALS_KEY") or settings.credentials_key
+    if not key:
         raise HTTPException(status_code=400, detail="CREDENTIALS_KEY is not set")
     try:
-        return Fernet(settings.credentials_key.encode())
+        return Fernet(key.encode())
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=500, detail="CREDENTIALS_KEY is not a valid Fernet key") from exc
 

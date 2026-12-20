@@ -26,7 +26,7 @@ def market(q: Query, request: Request):
     if q.fast >= q.slow:
         raise HTTPException(422, "Fast period must be shorter than slow")
     try:
-        return request.app.state.market.load(q)
+        return request.state.desk.market.load(q)
     except (UnicodeError,ZeroDivisionError):
         raise HTTPException(503,"Invalid market response") from None
     except ValueError as e:
@@ -91,7 +91,7 @@ def step(state, wallet, cmd=None):
 def paper(cmd: Command, request: Request, x_tradex: Literal["local"] = Header()):
     """Paper only. Use a unique request key. Pausing preserves exit checks."""
     try:
-        return {"message":step(request.app.state,cmd.wallet,cmd)}
+        return {"message":step(request.state.desk,cmd.wallet,cmd)}
     except (UnicodeError,ZeroDivisionError):
         raise HTTPException(503,"Invalid market response") from None
     except ValueError as e:
@@ -115,7 +115,7 @@ class Watch(BaseModel):
 def quotes(watch: Watch, request: Request):
     """One Dhan quote request for the selected watchlist."""
     try:
-        return {"rows":request.app.state.market.quotes(watch.symbols)}
+        return {"rows":request.state.desk.market.quotes(watch.symbols)}
     except Exception:
         raise HTTPException(503,"Quotes unavailable · check Dhan access") from None
 
@@ -134,5 +134,3 @@ def scan(watch: Watch, request: Request):
         except HTTPException:
             rows.append(dict(symbol=symbol,side="Unavailable"))
     return {"rows":rows}
-
-

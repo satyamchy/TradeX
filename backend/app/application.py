@@ -67,4 +67,5 @@ def create_app(
     return app
 
 
-app = create_app()
+# The public ASGI entry point always serves the authenticated paper desk.
+from app.desk.main import app
