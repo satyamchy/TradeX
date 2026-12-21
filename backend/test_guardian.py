@@ -8,7 +8,7 @@ from unittest import TestCase
 from unittest.mock import Mock,patch
 from uuid import uuid4
 
-from test_auth import authenticated
+from test_auth import authenticated, fixture_wallet
 from app.desk.main import app
 from app.desk.broker import DhanBroker
 from app.desk.paper import PaperBroker
@@ -35,7 +35,7 @@ class GuardianTests(TestCase):
             GUARDIAN_OLLAMA_MODEL="",GUARDIAN_FIXED_INR="0",GUARDIAN_TAX_BPS="10",
             GUARDIAN_BROKERAGE_BPS="3",GUARDIAN_CHARGES_BPS="2",GUARDIAN_HISTORY_DB=""))
         self.enterContext(patch.object(tools,"is_nse_cash_session_open",return_value=True))
-        self.paper = PaperBroker(self.path)
+        self.paper = fixture_wallet(self.path)
         self.market = Mock()
         self.market.load.side_effect = ConnectionError()
         self.service = GuardianService(self.paper,self.market,"test")

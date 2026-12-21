@@ -1,6 +1,6 @@
 """Single-position paper simulation with atomic state and event writes."""
-import json
-from config.database import ledger_transaction
+from .ledger import Ledger
+from models.trading import logs
 from decimal import Decimal as D
 from uuid import uuid4
 from app.trading.nse_session import now_ist, is_nse_cash_session_open
@@ -17,38 +17,31 @@ def initial(symbol):
 
 class PaperBroker:
     """Paper market fills are synchronous. Real broker writes are never available."""
-    def __init__(self, path):
-        self.path = path
+    def __init__(self, engine, user_id):
+        self.ledger = Ledger(engine,user_id)
+        self.owner_id = int(user_id[:15],16)
         with self.transaction() as db:
-            db.execute("CREATE TABLE IF NOT EXISTS wallets (id TEXT PRIMARY KEY, state TEXT)")
-            db.execute("CREATE TABLE IF NOT EXISTS events (id TEXT, trace TEXT, payload TEXT)")
-            db.execute("CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY)")
-            db.execute("CREATE TABLE IF NOT EXISTS audit (payload TEXT)")
-            db.execute("CREATE INDEX IF NOT EXISTS event_wallet ON events(id)")
-            db.execute("PRAGMA user_version=2")
-            for name in ["DEMO","NSE"]:
-                db.execute("INSERT OR IGNORE INTO wallets VALUES (?,?)",
-                           (name,json.dumps(initial("DEMO" if name=="DEMO" else "RELIANCE"))))
+            for name in ("DEMO","NSE"):
+                if db.wallet(name) is None:
+                    db.save_wallet(name,initial("DEMO" if name=="DEMO" else "RELIANCE"))
 
     def transaction(self):
-        return ledger_transaction(self.path)
+        return self.ledger.transaction()
 
     def record(self, row):
         with self.transaction() as db:
-            db.execute("INSERT INTO audit VALUES (?)",(json.dumps(row),))
-            db.execute("DELETE FROM audit WHERE rowid <= last_insert_rowid()-2000")
+            db.log(row)
 
     def activity(self):
         with self.transaction() as db:
-            return [json.loads(r[0]) for r in db.execute("SELECT payload FROM audit ORDER BY rowid DESC LIMIT 100")]
+            return list(db.conn.scalars(db.query(logs,logs.c.details).order_by(logs.c.created_at.desc()).limit(100)))
 
     def snapshot(self, name):
         with self.transaction() as db:
             state = self.read(db,name)
-            rows = db.execute("SELECT payload FROM events WHERE id=? ORDER BY rowid DESC LIMIT 200",(name,))
-            state["events"] = [json.loads(row[0]) for row in rows]
-            exits = db.execute("SELECT payload FROM events WHERE id=? AND json_extract(payload,'$.pnl') IS NOT NULL ORDER BY rowid",(name,))
-            state["stats"] = performance(json.loads(row[0]) for row in exits)
+            history = db.cached_history(wallet=name)
+            state["events"] = history[:200]
+            state["stats"] = performance(row for row in reversed(history) if row.get("pnl") is not None)
             pos = state["position"]
             state["unrealized"] = "0"
             if pos:
@@ -58,13 +51,13 @@ class PaperBroker:
 
     @staticmethod
     def read(db,name):
-        return json.loads(db.execute("SELECT state FROM wallets WHERE id=?",(name,)).fetchone()[0])
+        return db.wallet(name)
 
     def process(self, name, q, bars, cmd=None):
         with self.transaction() as db:
             s = self.read(db,name)
             action = cmd.action if cmd else "tick"
-            if cmd and not db.execute("INSERT OR IGNORE INTO requests VALUES (?)",(str(cmd.key),)).rowcount:
+            if cmd and not db.claim("paper",cmd.key):
                 return "Duplicate request ignored"
             if action=="select":
                 if s["position"] or s["mode"]=="Running" or name=="DEMO" or q.symbol=="DEMO":
@@ -79,9 +72,9 @@ class PaperBroker:
                 s["message"] = text
                 row = dict(at=now_ist().isoformat(timespec="seconds"), symbol=s["symbol"],
                            module=module, action=text, trace=trace, **fields)
-                db.execute("INSERT INTO events VALUES (?,?,?)",(name,trace,json.dumps(row)))
+                db.event("paper",name,trace,row)
             def save():
-                db.execute("UPDATE wallets SET state=? WHERE id=?",(json.dumps(s),name))
+                db.save_wallet(name,s)
                 return s["message"]
             if s["mode"]=="Emergency" and s["position"] and action in ("Running","Paused","Stopped"):
                 return "Emergency exit still pending"
@@ -148,9 +141,7 @@ class PaperBroker:
                         if direction*(candidate-stop)>0:
                             pos["stop"]=str(candidate)
                 if why and pos["side"]=="BUY" and pos.get("managed"):
-                    pending = db.execute("SELECT json_extract(data,'$.approval.id') FROM guardian WHERE id=?",
-                                         (pos["trace"],)).fetchone()
-                    if pending and pending[0]:
+                    if (db.guardian(pos["trace"]) or {}).get("approval"):
                         s["message"] = "Loss approval required · open Positions"
                         return save()
                 if why:
@@ -209,9 +200,8 @@ class PaperBroker:
 
     @staticmethod
     def guardian_event(db,s,action,**fields):
-        if db.execute("SELECT 1 FROM sqlite_master WHERE name='guardian_events'").fetchone():
-            from modules.M5_position_monitoring.agents.position_guardian.store import record
-            record(db,dict(id=s["position"]["trace"],symbol=s["symbol"]),action,**fields)
+        from modules.M5_position_monitoring.agents.position_guardian.store import record
+        record(db,dict(id=s["position"]["trace"],symbol=s["symbol"]),action,**fields)
 
     @staticmethod
     def guarded_fill(db, row, quantity, limit, approved=None):
@@ -233,9 +223,9 @@ class PaperBroker:
             if pos["quantity"]==0:
                 s["position"] = None
             s["message"] = "Guardian paper LIMIT filled"
-            db.execute("UPDATE wallets SET state=? WHERE id=?",(json.dumps(s),name))
+            db.save_wallet(name,s)
             event = dict(at=now_ist().isoformat(),symbol=s["symbol"],trace=pos["trace"],
                          module="M5",action=s["message"],quantity=quantity,price=str(limit),
                          strategy=pos["strategy"],pnl=str(pnl),fees=terms["fees"])
-            db.execute("INSERT INTO events VALUES (?,?,?)",(name,pos["trace"],json.dumps(event)))
+            db.event("paper",name,pos["trace"],event)
         return terms

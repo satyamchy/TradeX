@@ -1,64 +1,114 @@
-﻿"""Durable scanner snapshots, history and profiles alongside the desk ledger."""
+"""Immutable scan metrics with separately stored research and a bounded chart cache."""
+from collections import OrderedDict
+from datetime import datetime, timezone
 import json
+import os
+from time import monotonic
+from uuid import uuid4
+import zlib
+from sqlalchemy import and_, update
+from models import trading as t
+
+
+def metrics(row):
+    return {k:v for k,v in row.items() if k not in ("scanId","symbol","analysis")}
 
 
 class Store:
     def __init__(self, paper):
         self.paper = paper
+        self.charts = OrderedDict()
+        self.ttl = max(0,int(os.getenv("CHART_CACHE_MINUTES","60"))) * 60
+        self.limit = max(0,int(os.getenv("CHART_CACHE_SYMBOLS","500")))
         with paper.transaction() as db:
-            db.execute("CREATE TABLE IF NOT EXISTS screens (id TEXT PRIMARY KEY, payload TEXT)")
-            db.execute("CREATE TABLE IF NOT EXISTS screen_rows (scan TEXT,symbol TEXT,payload TEXT,bars TEXT,PRIMARY KEY(scan,symbol))")
-            db.execute("CREATE TABLE IF NOT EXISTS screen_profiles (name TEXT PRIMARY KEY,payload TEXT)")
-            db.execute("CREATE TABLE IF NOT EXISTS screen_inputs (candidate TEXT PRIMARY KEY,payload TEXT)")
-            for key, raw in db.execute("SELECT id,payload FROM screens WHERE json_extract(payload,'$.status')='RUNNING'").fetchall():
-                row = json.loads(raw)
-                row.update(status="INTERRUPTED",stage="Server restarted")
-                db.execute("UPDATE screens SET payload=? WHERE id=?",(json.dumps(row),key))
+            for scan in db.conn.execute(db.query(t.runs).where(t.runs.c.status=="RUNNING")).mappings():
+                db.put(t.runs,{"id":scan.id},status="INTERRUPTED",
+                       details={**scan.details,"stage":"Server restarted"})
+
+    def prune(self):
+        while self.charts and (len(self.charts)>self.limit or next(iter(self.charts.values()))[0]<=monotonic()):
+            self.charts.popitem(last=False)
 
     def save(self, status, rows=None, charts=None):
         key = status["id"]
+        summary = {k:v for k,v in status.items() if k not in ("id","status")}
         with self.paper.transaction() as db:
-            db.execute("INSERT OR REPLACE INTO screens VALUES (?,?)",(key,json.dumps(status)))
-            if rows is not None:
-                db.executemany("INSERT OR REPLACE INTO screen_rows VALUES (?,?,?,?)",
-                    [(key,r["symbol"],json.dumps(r,allow_nan=False),json.dumps(charts.get(r["symbol"],[]),allow_nan=False))
-                     for r in rows])
+            # Insert new scans by server-generated ID. An update can only address our own run.
+            stmt = db.insert(t.runs).values(user_id=db.uid,id=key,status=status["status"],details=summary)
+            db.conn.execute(stmt.on_conflict_do_update(index_elements=["id"],where=t.runs.c.user_id==db.uid,
+                set_={"status":status["status"],"details":summary,"updated_at":datetime.now(timezone.utc)}))
+            if rows:
+                db.conn.execute(t.results.insert().values([
+                    dict(user_id=db.uid,scan_id=key,symbol=r["symbol"],ordinal=i,metrics=metrics(r))
+                    for i,r in enumerate(rows)]))
+        if charts and self.limit and self.ttl:
+            packed = {symbol:zlib.compress(json.dumps(bars,separators=(",",":")).encode(),1)
+                      for symbol,bars in charts.items()}
+            with self.paper.ledger.lock:
+                for symbol,data in packed.items():
+                    self.charts[key,symbol] = (monotonic()+self.ttl,data)
+                self.prune()
 
     def history(self):
         with self.paper.transaction() as db:
-            return [json.loads(r[0]) for r in db.execute("SELECT payload FROM screens ORDER BY rowid DESC LIMIT 30")]
+            q = db.query(t.runs).order_by(t.runs.c.created_at.desc()).limit(30)
+            return [dict(r.details,id=r.id,status=r.status) for r in db.conn.execute(q).mappings()]
 
     def get(self,key):
         with self.paper.transaction() as db:
-            row = db.execute("SELECT payload FROM screens WHERE id=?",(key,)).fetchone()
-            if not row:
+            r = db.conn.execute(db.query(t.runs).where(t.runs.c.id==key)).mappings().first()
+            if not r:
                 raise KeyError(key)
-            return json.loads(row[0])
+            return dict(r.details,id=r.id,status=r.status)
 
-    def rows(self,key):
+    def rows(self,key,symbol=None):
         with self.paper.transaction() as db:
-            return [json.loads(r[0]) for r in db.execute("SELECT payload FROM screen_rows WHERE scan=? ORDER BY rowid",(key,))]
+            r,c,a = t.results.c,t.candidates.c,t.analyses.c
+            q = db.query(t.results,r.symbol,r.metrics,a.result).outerjoin(
+                t.candidates,and_(c.user_id==r.user_id,c.result_id==r.id)).outerjoin(
+                t.analyses,and_(a.user_id==c.user_id,a.candidate_id==c.id,a.status=="COMPLETED")
+            ).where(r.scan_id==key).order_by(r.ordinal,a.completed_at.desc())
+            if symbol:
+                q = q.where(r.symbol==symbol)
+            output = {}
+            for name,values,analysis in db.conn.execute(q):
+                if name in output:
+                    continue
+                output[name] = dict(values,scanId=key,symbol=name)
+                if analysis:
+                    output[name].update(analysis=analysis,module2="Completed")
+            return list(output.values())
 
     def detail(self,key,symbol):
-        with self.paper.transaction() as db:
-            row = db.execute("SELECT payload,bars FROM screen_rows WHERE scan=? AND symbol=?",(key,symbol)).fetchone()
-            if not row:
-                raise KeyError(symbol)
-            return dict(row=json.loads(row[0]),bars=json.loads(row[1]))
+        rows = self.rows(key,symbol)
+        if not rows:
+            raise KeyError(symbol)
+        with self.paper.ledger.lock:
+            self.prune()
+            entry = self.charts.get((key,symbol))
+        return dict(row=rows[0],bars=json.loads(zlib.decompress(entry[1])) if entry else [],expired=not entry)
 
     def update(self,key,row):
         with self.paper.transaction() as db:
-            db.execute("UPDATE screen_rows SET payload=? WHERE scan=? AND symbol=?",
-                       (json.dumps(row),key,row["symbol"]))
+            r = t.results.c
+            db.conn.execute(update(t.results).where(r.user_id==db.uid,r.scan_id==key,
+                r.symbol==row["symbol"]).values(metrics=metrics(row)))
 
     def profiles(self,name=None,q=None):
         with self.paper.transaction() as db:
             if name:
-                db.execute("INSERT OR REPLACE INTO screen_profiles VALUES (?,?)",(name,q.model_dump_json()))
-            return {k:json.loads(v) for k,v in db.execute("SELECT name,payload FROM screen_profiles")}
+                db.put(t.profiles,{"name":name},config=q.model_dump(mode="json"))
+            return dict(db.conn.execute(db.query(t.profiles,t.profiles.c.name,t.profiles.c.config)).all())
 
-    def snapshot(self,candidate,data=None):
-        with self.paper.transaction() as db:
-            if data:
-                db.execute("INSERT INTO screen_inputs VALUES (?,?)",(str(candidate),json.dumps(data)))
-            return json.loads(db.execute("SELECT payload FROM screen_inputs WHERE candidate=?",(str(candidate),)).fetchone()[0])
+
+class Selection:
+    """M1 repository for one shortlisted stock, referencing the immutable scanner result."""
+    def __init__(self, db, result_id):
+        self.db, self.result_id = db,result_id
+
+    def create_batch(self,batch,symbols,owner_id,*,exchange,horizon):
+        self.db.add(t.batches,id=str(batch.batch_id),details=dict(symbols=symbols,exchange=exchange,
+                    horizon=horizon,status=batch.status.value,mode="MANUAL"))
+        for item in batch.candidates:
+            self.db.add(t.candidates,id=str(item.candidate_id),batch_id=str(batch.batch_id),
+                        result_id=self.result_id,instrument=item.instrument.model_dump(mode="json"),input_delta={})

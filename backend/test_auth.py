@@ -140,17 +140,41 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(self.c.get(URL+"auth/me").status_code,401)
 
     def test_legacy_ledger_migration(self):
-        from config.database import bind_ledger
-        from types import SimpleNamespace
-        from contextlib import closing
-        import sqlite3
-        path = Path(os.environ["TRADEX_LEDGER"]).with_name("old.sqlite3")
-        with patch.dict(os.environ,TRADEX_LEDGER=str(path)), closing(sqlite3.connect(path)) as db:
-            db.execute("CREATE TABLE wallets (id TEXT PRIMARY KEY, state TEXT)")
-            db.execute("INSERT INTO wallets VALUES ('DEMO','saved')")
-            db.commit()
-            for _ in range(2):
-                bind_ledger(SimpleNamespace(id=self.owner["id"],legacy=True))
-            self.assertEqual(db.execute("SELECT state,user_id FROM wallets").fetchone(),("saved",self.owner["id"]))
-            with self.assertRaises(RuntimeError):
-                bind_ledger(SimpleNamespace(id=uuid4().hex,legacy=True))
+        from config.import_desk import transfer
+        from models.accounts import User
+        from models.trading import wallets, results
+        from sqlalchemy import select
+        import json
+        uid = self.owner["id"]
+        data = {name:[] for name in ("events","requests","guardian","guardian_commands","guardian_events",
+                                     "audit","screen_profiles","screen_inputs")}
+        data.update(ledger_owner=[dict(id=1,user_id=uid)],wallets=[dict(id="DEMO",state='{"cash":"4321"}')],
+                    screens=[dict(id="abc",payload='{"id":"abc","status":"COMPLETED"}')],
+                    screen_rows=[dict(scan="abc",symbol="AAA",bars="large old chart",
+                                     payload=json.dumps(dict(scanId="abc",symbol="AAA",price=22)))])
+        with app.state.db.begin() as db:
+            other=uuid4().hex
+            db.add(User(id=other,username="migration",email="import@example.org",role="TRADER",password_hash="!"))
+            db.flush()
+            with self.assertRaisesRegex(RuntimeError,"Wrong source"):
+                transfer(db,other,data)
+            data["ledger_owner"][0]["user_id"]=other
+            transfer(db,other,data)
+            self.assertEqual(db.scalar(select(wallets.c.state).where(wallets.c.user_id==other)),{"cash":"4321"})
+            self.assertEqual(db.scalar(select(results.c.metrics).where(results.c.user_id==other)),{"price":22})
+            with self.assertRaisesRegex(RuntimeError,"already contains"):
+                transfer(db,other,data)
+
+
+def fixture_wallet(path):
+    from app.shared.database import create_engine_for_database
+    from models.accounts import Base,User
+    from app.desk.paper import PaperBroker
+    from sqlalchemy.pool import NullPool
+    engine=create_engine_for_database(path,poolclass=NullPool)
+    Base.metadata.create_all(engine)
+    uid="1"*32
+    with engine.begin() as c:
+        c.execute(User.__table__.insert().prefix_with("OR IGNORE").values(id=uid,
+            username="fixture",email="fixture@example.org",password_hash="!",role="TRADER"))
+    return PaperBroker(engine,uid)

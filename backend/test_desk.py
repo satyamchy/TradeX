@@ -1,6 +1,6 @@
 ﻿import unittest
 from unittest.mock import patch, Mock
-from test_auth import authenticated
+from test_auth import authenticated, fixture_wallet
 from app.desk.main import app
 from app.desk.broker import DhanBroker
 
@@ -86,7 +86,7 @@ class PaperTests(unittest.TestCase):
         tmp=TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path=Path(tmp.name)/"test.db"
-        self.wallet=PaperBroker(self.path)
+        self.wallet=fixture_wallet(self.path)
         self.q=Query(symbol="DEMO")
         self.bars=studies(aggregate(sample(date(2026,1,5),date(2026,1,9)),5,2e9))
 
@@ -106,7 +106,7 @@ class PaperTests(unittest.TestCase):
         self.assertIn("Duplicate",self.wallet.process("DEMO",self.q,self.bars,cmd))
         self.assertIn("REJECTED",self.send("BUY"))
         self.send("Paused")
-        self.wallet=PaperBroker(self.path)
+        self.wallet=fixture_wallet(self.path)
         self.assertTrue(self.wallet.snapshot("DEMO")["position"])
         for _ in range(60):
             self.send(None)

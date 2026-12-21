@@ -2,6 +2,7 @@ import asyncio
 import os
 import time
 import jwt
+from sqlalchemy import select
 from fastapi import HTTPException, Request
 from starlette.responses import JSONResponse
 from config.settings import cookie, origins
@@ -17,12 +18,11 @@ def identity(factory, token, path):
     except jwt.InvalidTokenError:
         raise HTTPException(401, "Sign in required") from None
     with factory() as db:
-        session = db.get(Session, claims["jti"])
-        user = db.get(User, claims["sub"])
-        if (not session or session.expires <= time.time() or not user or
-                not user.active or session.user_id != user.id):
+        user = db.scalar(select(User).join(Session,Session.user_id==User.id).where(
+            Session.id==claims["jti"], Session.expires>int(time.time()), User.id==claims["sub"], User.active))
+        if not user:
             raise HTTPException(401, "Session expired")
-        return user, session.id, authorize(db, user, path)
+        return user, claims["jti"], authorize(db, user, path)
 
 
 async def guard(request: Request, call_next):

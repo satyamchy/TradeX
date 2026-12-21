@@ -2,7 +2,7 @@ import tailwind from '@tailwindcss/vite'
 import { defineConfig, loadEnv } from 'vite'
 
 export default defineConfig(({ mode }) => {
-    const env = loadEnv(mode, process.cwd(), 'DEV_')
+    const env = loadEnv(mode, '.', 'DEV_')
     return {
         plugins: [tailwind()],
         server: {

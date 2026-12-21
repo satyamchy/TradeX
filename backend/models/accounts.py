@@ -1,9 +1,10 @@
-from sqlalchemy import Column, String, Boolean, ForeignKey, BigInteger
+from sqlalchemy import Column, String, Boolean, ForeignKey, BigInteger, DateTime, func
 from sqlalchemy.orm import DeclarativeBase
 
 
 class Base(DeclarativeBase):
-    pass
+    created_at = Column(DateTime(timezone=True), nullable=False, default=func.now(), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=func.now(), server_default=func.now(), onupdate=func.now())
 
 
 class User(Base):

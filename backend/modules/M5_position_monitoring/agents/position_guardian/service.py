@@ -1,5 +1,4 @@
 ﻿"""M5 orchestration. Model calls stay outside transactions and cannot set policies."""
-import json
 import logging
 from datetime import datetime
 from decimal import Decimal as D
@@ -25,8 +24,7 @@ class Triggers:
 
     def record_trigger(self,*,position_id,reason,policy_version,**kwargs):
         key = uuid5(position_id,reason+":"+policy_version)
-        cursor = self.db.execute("INSERT OR IGNORE INTO guardian_commands VALUES (?)",(str(key),))
-        return key,bool(cursor.rowcount)
+        return key,self.db.claim("guardian",key)
 
 
 class GuardianService:
@@ -36,7 +34,6 @@ class GuardianService:
         self.agent = PositionGuardianAgent(self.config)
         self.inference = Lock()
         self.books = []
-        store.setup(paper)
 
     def sync(self,account):
         rows = tools.broker_rows(account,self.scope)
@@ -56,7 +53,7 @@ class GuardianService:
                         continue
                     event = (order["orderId"],order.get("orderStatus"),order.get("filledQty"),order.get("updateTime"))
                     event_key = str(uuid5(NAMESPACE_URL,self.scope+str(event)))
-                    if db.execute("INSERT OR IGNORE INTO guardian_commands VALUES (?)",(event_key,)).rowcount:
+                    if db.claim("guardian",event_key):
                         for item in [*rows,*previous.values()]:
                             if item["securityId"]==str(order.get("securityId")):
                                 store.record(db,item,"Broker sell update",order=order["orderId"],
@@ -123,7 +120,7 @@ class GuardianService:
             pos.pop("lossRequest",None)
             if s["mode"]=="Emergency":
                 s["mode"]="Paused"
-            db.execute("UPDATE wallets SET state=? WHERE id=?",(json.dumps(s),wallet))
+            db.save_wallet(wallet,s)
 
     def _sell(self,db,row,state,qty,limit,reason,grant=None):
         if row["blocked"]:
@@ -157,7 +154,7 @@ class GuardianService:
         if cmd.action in ("analyse","all"):
             return self.analyse(cmd.position if cmd.action=="analyse" else None)
         with self.paper.transaction() as db:
-            if not db.execute("INSERT OR IGNORE INTO guardian_commands VALUES (?)",(str(cmd.key),)).rowcount:
+            if not db.claim("guardian",cmd.key):
                 return {"message":"Duplicate request ignored"}
             row = self._position(db,cmd.position)
             state = store.read(db,row["id"])
@@ -281,4 +278,3 @@ class GuardianService:
             return {"message":", ".join(results) or "No eligible positions"}
         finally:
             self.inference.release()
-

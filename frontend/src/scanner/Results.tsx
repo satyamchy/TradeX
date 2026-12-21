@@ -22,7 +22,7 @@ function Detail({ row: r, close }: { row: Row, close: () => void }) {
       <select value={line} onChange={e => set(e.target.value)}>
         <option value="fast slow">EMA 9 / 21</option><option value="support resistance">Support / resistance</option>
         <option value="vwap">VWAP</option><option value="upper lower">Bollinger bands</option></select>
-      {chart.data ? <Chart bars={chart.data.bars} lines={line.split(' ')} volume /> : chart.error?.message || 'Loading…'}
+      {chart.data?.expired ? "Chart cache expired. Run a new scan for fresh candles." : chart.data ? <Chart bars={chart.data.bars} lines={line.split(' ')} volume /> : chart.error?.message || 'Loading…'}
       <p>{r.timestamp} · Volume {fmt(r.volume)} vs {fmt(r.averageVolume)} across {r.comparableDays} comparable sessions. Sector return is an equal-weight peer comparison within this scan.</p>
       <Table rows={[{ support: fmt(r.support), resistance: fmt(r.resistance), niftyPct: fmt(r.nifty), sectorPct: fmt(r.sectorChange), relativePct: fmt(r.relativeStrength), ema50: fmt(r.ema50), ema200: fmt(r.ema200), atr: fmt(r.atr), macd: fmt(r.macd) }]} />
       <h3>Points · {r.score} / 100</h3><Table rows={[r.breakdown]} />

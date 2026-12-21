@@ -14,7 +14,7 @@ from .router import step
 from .paper import PaperBroker
 from modules.M5_position_monitoring.agents.position_guardian.service import GuardianService
 from modules.M6_activity import events
-from modules.M6_activity.store import ActivityStore
+
 from hashlib import sha256
 from time import perf_counter
 from app.trading.nse_session import now_ist
@@ -25,7 +25,7 @@ from sqlalchemy import select
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from config.database import connect, ledger, bind_ledger, migrate_ownership
+from config.database import connect
 from config.init_db import initialize
 from config.settings import hosts, origins, ROOT, cookie
 from config.auth_middleware import guard, identity
@@ -87,24 +87,18 @@ class Desks:
                 row = db.get(Broker,user.id)
                 client = decrypt_secret(row.client) if row else ""
                 token = decrypt_secret(row.token) if row else ""
-            path = bind_ledger(user)
             state = SimpleNamespace(account={"status":"Checking Dhan"})
-            state.paper = PaperBroker(path)
+            state.paper = await asyncio.to_thread(PaperBroker,self.db.kw["bind"],user.id)
             state.paper.owner_id = 1 if user.legacy else int(user.id[:15],16)
             state.market = Market(DhanBroker(client,token))
-            state.scanner = Scanner(state.paper,state.market)
+            state.scanner = await asyncio.to_thread(Scanner,state.paper,state.market)
             scope = sha256(client.encode()).hexdigest()[:20]
             state.guardian = GuardianService(state.paper,state.market,scope)
-            migrate_ownership(path,user.id)
-            state.activity = ActivityStore.open(path)
-            sink = events.install(state.activity)
-            try:
-                with events.scope(owner=state.paper.owner_id):
-                    state.tasks = [asyncio.create_task(scheduled(state.guardian)),
-                                   asyncio.create_task(monitor(state)),
-                                   asyncio.create_task(refresh(DhanBroker(client,token),state.guardian,state))]
-            finally:
-                events.restore(sink)
+            state.activity = None  # desk events are persisted atomically in activity_logs
+            with events.scope(owner=state.paper.owner_id):
+                state.tasks = [asyncio.create_task(scheduled(state.guardian)),
+                               asyncio.create_task(monitor(state)),
+                               asyncio.create_task(refresh(DhanBroker(client,token),state.guardian,state))]
             self.items[user.id] = state
             return state
 
@@ -119,16 +113,13 @@ class Desks:
             await asyncio.gather(*state.tasks,return_exceptions=True)
             if state.scanner.thread:
                 await asyncio.to_thread(state.scanner.thread.join)
-            if state.activity:
-                await asyncio.to_thread(state.activity.stop)
 
 
 @asynccontextmanager
 async def lifespan(app):
     db = app.state.db = connect()
     desks = app.state.desks = Desks(db)
-    ledger().parent.mkdir(parents=True,exist_ok=True)
-    with single_worker(ledger()):
+    with single_worker(db.kw["bind"]):
         try:
             initialize(db)
             with db() as session:

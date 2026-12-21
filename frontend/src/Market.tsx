@@ -1,10 +1,12 @@
 ﻿import { useState } from 'react'
+import { useAuth } from './Auth'
 import { Chart } from './Chart'
 import { useMarket, useWatch } from './hooks/useMarket'
 import { Table } from './components'
 
 export function Market() {
-  const [watch, setWatch] = useState<string[]>(() => JSON.parse(localStorage.watch || '["RELIANCE","TCS"]'))
+  const watchKey = `tradex.watch.${useAuth().id}`
+  const [watch, setWatch] = useState<string[]>(() => JSON.parse(localStorage[watchKey] || '["RELIANCE","TCS"]'))
   const [symbol, choose] = useState(watch[0] || 'DEMO')
   const [minutes, change] = useState(5)
   const [overlay, show] = useState('fast slow')
@@ -12,7 +14,7 @@ export function Market() {
   const { quotes, signals } = useWatch(watch, scan)
   const { data, error } = useMarket({ symbol, minutes })
   function update(list: string[], next: string) {
-    localStorage.watch = JSON.stringify(list)
+    localStorage[watchKey] = JSON.stringify(list)
     setWatch(list); choose(next)
   }
   return <>
@@ -38,5 +40,3 @@ export function Market() {
       <Table rows={[Object.fromEntries(Object.entries(data.bars.at(-1)).map(([k, v]) => [k, k === 'time' ? new Date(Number(v) * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : v == null ? '—' : Number(v).toFixed(2)]))]} /></section>}
   </>
 }
-
-

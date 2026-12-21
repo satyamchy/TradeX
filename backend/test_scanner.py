@@ -104,9 +104,21 @@ class ScannerTests(TestCase):
         self.assertEqual(r["module2"],"Completed")
         self.assertEqual(r["analysis"]["id"],submit()["analysis"]["id"])
         self.assertEqual(r["analysis"]["provider"],"LOCAL_TECHNICAL")
+        from models import trading as t
+        from sqlalchemy import func
         with self.s.store.paper.transaction() as db:
-            self.assertEqual(db.execute("SELECT count(*) FROM analysis_jobs").fetchone()[0],1)
-            self.assertEqual(db.execute("SELECT count(*) FROM events").fetchone()[0],0)
+            self.assertEqual(db.conn.scalar(db.query(t.analyses,func.count()).select_from(t.analyses)),1)
+            self.assertEqual(db.conn.scalar(db.query(t.events,func.count()).select_from(t.events)),0)
+
+    def test_expired_chart_keeps_metrics(self):
+        data=self.scan(mode="MANUAL",symbols=["AAA"])
+        key=data["scan"]["id"]
+        self.assertTrue(self.s.store.detail(key,"AAA")["bars"])
+        self.s.store.charts.clear()
+        detail=self.s.store.detail(key,"AAA")
+        self.assertTrue(detail["expired"])
+        self.assertEqual(detail["row"]["symbol"],"AAA")
+        self.assertFalse(detail["bars"])
 
     def test_hybrid_auto(self):
         data=self.scan(mode="HYBRID",symbols=["XYZ","XYZ"],forward=1,momentum=False,unusual=True)

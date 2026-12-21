@@ -10,6 +10,7 @@ from uuid import uuid4
 from app.trading.nse_session import now_ist
 from .providers import Cached, Dhan, Universe, Yahoo
 from .storage import Store
+from config.settings import ROOT
 from .indicators import describe, benchmark, freshness
 from .ranking import rank
 
@@ -19,7 +20,7 @@ log = logging.getLogger(__name__)
 class Scanner:
     def __init__(self,paper,market):
         self.store = Store(paper)
-        self.index = Universe(paper.path.parent)
+        self.index = Universe(ROOT / "data")
         self.providers = {"Yahoo":Cached(Yahoo()),"Dhan":Cached(Dhan(market))}
         self.guard = Lock()
         self.submissions = Lock()
@@ -195,4 +196,3 @@ class Scanner:
             if self.current and self.current["id"]==key:
                 self.current = dict(self.current,forwarded=count)
             return {"rows":items,"forwarded":count}
-
