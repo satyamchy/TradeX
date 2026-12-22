@@ -5,7 +5,7 @@
     "scripts": {
         "dev": "vite --configLoader native",
         "build": "tsc --noEmit && vite build --configLoader native",
-        "test": "vitest run --configLoader native"
+        "test": "..\\run-tests.cmd frontend"
     },
     "dependencies": {
         "@tailwindcss/vite": "^4",
@@ -21,8 +21,13 @@
         "vite": "^7"
     },
     "devDependencies": {
+        "@playwright/test": "^1.66.1",
         "@testing-library/react": "^16.3.3",
+        "@vitest/coverage-v8": "^3.2.7",
+        "eslint": "^9.39.5",
         "jsdom": "^26.1.0",
+        "knip": "^5.88.1",
+        "typescript-eslint": "^8.77.0",
         "vitest": "^3.2.7"
     }
 }

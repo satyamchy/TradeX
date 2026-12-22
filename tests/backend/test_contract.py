@@ -1,0 +1,102 @@
+import os
+import re
+
+import jwt
+import pytest
+from jsonschema import Draft202012Validator
+from regression_plugin import hits
+from starlette.websockets import WebSocketDisconnect
+from test_auth import URL, app, authenticated, cookie
+
+schema = app.openapi()
+routes = [(m.upper(), p) for p, ops in schema["paths"].items() for m in ops]
+routes.extend([("GET", "/scanner"), ("WS", URL + "events")])
+
+
+@pytest.fixture(scope="module")
+def client(tmp_path_factory):
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("TRADEX_LEDGER", str(tmp_path_factory.mktemp("api") / "wallet.db"))
+        with authenticated(app) as c:
+            yield c
+
+
+@pytest.mark.parametrize("method,path", routes)
+def test_boundary(client, method, path, monkeypatch):
+    monkeypatch.setattr(client, "_cookies", type(client.cookies)())
+    if method == "WS":
+        with pytest.raises(WebSocketDisconnect) as error:
+            with client.websocket_connect(path):
+                pytest.fail("anonymous socket accepted")
+        hits["WS " + path] = {error.value.code}
+        assert error.value.code == 4401
+        return
+    r = client.request(method, re.sub("{[^}]+}", "1", path), follow_redirects=False)
+    if path == "/scanner":
+        assert r.status_code == 307 and r.headers["location"] == "/#/scanner"
+    elif path == URL + "auth/login":
+        assert r.status_code == 422 and r.json()["detail"]
+    else:
+        assert r.status_code == 401 and r.json()["detail"] == "Sign in required"
+
+
+def test_expired(client, monkeypatch):
+    key = os.environ["JWT_SECRET"]
+    claims = jwt.decode(client.cookies[cookie()], key, algorithms=["HS256"])
+    monkeypatch.setattr(client, "_cookies", type(client.cookies)())
+    client.cookies.set(
+        cookie(), jwt.encode(dict(claims, exp=1), key, algorithm="HS256")
+    )
+    assert client.get(URL + "auth/me").status_code == 401
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "auth/me",
+        "health",
+        "snapshot",
+        "activity",
+        "users",
+        "strategies",
+        "scanner/universes",
+        "scanner/strategies",
+        "scanner/profiles",
+        "strategy-settings",
+        "schedule",
+    ],
+)
+def test_owner(client, path):
+    r = client.get(URL + path)
+    assert r.status_code == 200 and r.json()
+    spec = schema["paths"][URL + path]["get"]["responses"]["200"]
+    Draft202012Validator(
+        {
+            **spec["content"]["application/json"]["schema"],
+            "components": schema["components"],
+        }
+    ).validate(r.json())
+    if path == "auth/me":
+        assert r.json()["role"] == "OWNER"
+
+
+def test_quotes(client, monkeypatch):
+    from app.desk.market import Market
+
+    def quotes(self, symbols):
+        assert symbols == ["DEMO"]
+        return [{"symbol": "DEMO", "price": 100}]
+
+    monkeypatch.setattr(Market, "quotes", quotes)
+    r = client.post(URL + "quotes", json={"symbols": ["DEMO"]})
+    assert r.status_code == 200 and r.json()["rows"][0]["price"] == 100
+    assert client.post(URL + "quotes", json={"symbols": []}).status_code == 422
+
+
+def test_reconnect(client):
+    for _ in range(2):
+        with client.websocket_connect(
+            URL + "events", headers={"origin": "http://testserver"}
+        ) as ws:
+            assert "account" in ws.receive_json()
+            hits.setdefault("WS " + URL + "events", set()).add(101)

@@ -1,0 +1,85 @@
+import {test,expect} from '@playwright/test'
+
+test.beforeEach(async({page,baseURL})=>{
+ await page.route('**/*',route=>route.request().url().startsWith(baseURL+'/')?route.continue():route.abort())
+ await page.goto('/')
+ await page.locator('[name=login]').fill('first')
+ await page.locator('[name=password]').fill('example password 938')
+ await page.getByRole('button',{name:'Sign in',exact:true}).click()
+ await expect(page.locator('main h1')).toContainText('Dashboard')
+})
+
+for(const width of [1440,390]){
+ test('Owner navigation '+width,async({page})=>{
+  const errors:string[]=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.setViewportSize({width,height:850})
+  const links=page.locator('aside nav a')
+  await expect(links).toHaveCount(9)
+  for(const link of await links.all()){
+   const name=await link.getAttribute('aria-label')
+   await link.click()
+   await expect(page.locator('main h1')).toContainText(name!)
+   for(const tab of await page.locator('.subpages a').all()){
+    const href=await tab.getAttribute('href')
+    await tab.click()
+    await expect(page.locator('.subpages a.active')).toHaveAttribute('href',href!)
+    await expect(page.locator('main h1')).toBeVisible()
+   }
+  }
+  expect(errors).toEqual([])
+  await page.locator('aside').getByText('Sign out').click()
+  await expect(page.locator('[name=login]')).toBeVisible()
+ })
+}
+
+test('Timeframe persists through stock navigation',async({page})=>{
+ await page.getByRole('link',{name:'Stock Workspace',exact:true}).click()
+ await page.getByLabel('Timeframe',{exact:true}).selectOption('15')
+ await page.locator('.subpages').getByText('Backtest',{exact:true}).click()
+ await expect(page).toHaveURL(/backtesting.*minutes=15/)
+ await expect(page.getByLabel('Timeframe',{exact:true})).toHaveValue('15')
+})
+
+test('DEMO research, paper purchase, approved loss and activity',async({page,baseURL})=>{
+ const trace=crypto.randomUUID().replaceAll('-','')
+ const headers={'Origin':baseURL!,'X-TradeX':'local'}
+ async function post(path:string,data:object){
+  const response=await page.request.post('/api/v1/'+path,{headers,data})
+  expect(response.status(),await response.text()).toBe(200)
+  return response.json()
+ }
+ async function get(path:string){
+  const response=await page.request.get('/api/v1/'+path)
+  expect(response.status()).toBe(200)
+  return response.json()
+ }
+ const search=page.getByLabel('Find stock')
+ await search.fill('DEMO')
+ await search.press('Enter')
+ await expect(page.getByText('Historical OHLCV').first()).toBeVisible()
+ const stock={symbol:'DEMO',journey:trace}
+ await post('providers',{provider:'Groq',model:'fixture',key:'offline-only'})
+ const ai=await post('research',{...stock,key:crypto.randomUUID()})
+ expect(ai.correlation_id).toBe(trace)
+ expect(JSON.stringify(ai)).toContain('Synthetic fixture report')
+ await post('signals',stock)
+ await post('backtest',stock)
+ const order={wallet:'DEMO',action:'BUY',quantity:5,journey:trace,key:crypto.randomUUID()}
+ expect((await post('paper',order)).message).toContain('FILLED')
+ expect((await post('paper',order)).message).toContain('Duplicate')
+ await page.getByRole('link',{name:'Portfolio',exact:true}).click()
+ const position=(await get('guardian')).rows[0]
+ expect(position.quantity).toBe(5)
+ const sell={action:'sell',position:position.id,quantity:5,limit:90,key:crypto.randomUUID()}
+ await post('guardian',sell)
+ const pending=(await get('guardian')).rows[0]
+ expect(pending.quantity).toBe(5)
+ expect(pending.approval).toBeTruthy()
+ await post('guardian',{position:position.id,action:'approve',approval:pending.approval.id,version:pending.version,key:crypto.randomUUID()})
+ const history=(await get('guardian/history?position='+position.id)).rows[0]
+ expect(history.quantity).toBe(5)
+ expect(Number(history.pnl)).toBeLessThan(0)
+ const rows=(await get('timeline?symbol=DEMO&trace='+trace)).rows
+ expect(rows.map((r:{module:string})=>r.module)).toEqual(expect.arrayContaining(['M2','M3','M4','M5']))
+})

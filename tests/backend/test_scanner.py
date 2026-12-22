@@ -57,6 +57,9 @@ class ScannerTests(TestCase):
         self.assertEqual(response.status_code,200,response.text)
         key = response.json()["id"]
         self.s.thread.join(15)
+        status = self.c.get(f"/api/v1/scanner/{key}/status")
+        self.assertEqual(status.status_code, 200, status.text)
+        self.assertEqual(status.json()["id"], key)
         return self.c.get(f"/api/v1/scanner/{key}/results").json()
 
     def test_indicators(self):

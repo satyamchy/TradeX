@@ -1,0 +1,33 @@
+name: TradeX regression
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '30 20 * * *'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          python -m venv backend/.venv
+          backend/.venv/Scripts/python -m pip install -r tests/backend/requirements-test.txt
+      - working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install chromium
+      - run: .\run-tests.cmd
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regression
+          path: tests/reports
+

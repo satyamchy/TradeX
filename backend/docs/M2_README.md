@@ -141,9 +141,10 @@ Results are also saved to `backend/data/M2_tradingagents/results/<analysis_id>.j
 
 ## Tests
 
-```bash
-pip install pytest httpx        # fastapi is already in the backend
-cd backend && python -m pytest modules/M2_tradingagents/tests -q
+Follow [the regression setup](../../tests/README.md) and run the backend suite from the repository root.
+
+```powershell
+.\run-tests.cmd backend
 ```
 No network, no cost. They include full runs of the **real** vendored LangGraph pipeline with a scripted fake LLM.
 No live-LLM or live-Dhan test is included: do one stock yourself first.

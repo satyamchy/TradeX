@@ -1,0 +1,9 @@
+/reports/
+/backend/.coverage
+/backend/.ruff_cache/
+
+/__pycache__/
+/tests/reports/
+/tests/**/__pycache__/
+/tests/.pytest_cache/
+/frontend/.regression-*/

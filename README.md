@@ -125,13 +125,10 @@ The dashboard reads and writes 14 tables in one database. See [table purposes, c
 
 ## Tests and production build
 
-From the project root after installing dependencies, build the frontend first because the backend tests check the served dashboard.
+See [tests/README.md](tests/README.md) for setup and individual suites. The runner builds the dashboard in a temporary directory and saves reports under `tests/reports/`.
 
 ~~~powershell
-npm.cmd --prefix frontend run build
-npm.cmd --prefix frontend test
-cd backend
-.venv/Scripts/python.exe -m unittest test_auth test_desk test_guardian test_scanner
+.\run-tests.cmd
 ~~~
 
 ## Deployment
