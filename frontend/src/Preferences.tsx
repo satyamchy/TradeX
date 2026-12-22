@@ -1,0 +1,33 @@
+import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
+import {api,type Row} from './services/api'
+import {Table} from './components'
+
+export function Preferences({path}:{path:string}){
+ const client=useQueryClient()
+ const schedule=path==='schedule'
+ const {data,error}=useQuery({queryKey:[path],queryFn:()=>api(path)})
+ const profiles=useQuery({queryKey:['scanner','scanner/profiles'],queryFn:()=>api('scanner/profiles'),enabled:schedule})
+ const save=useMutation({mutationFn:(body:Row)=>api(path,body),onSuccess:result=>client.setQueryData([path],result)})
+ if(!data)return <section>{error?.message||'Loading…'}</section>
+ return <section><h3>{schedule?'Scheduled stock discovery':'Telegram alerts'}</h3>
+ <p>{schedule?'Save your universe, ranking filters and auto-forward count in Stock Scanner first. The server checks the schedule independently of this browser. Missed slots expire after two minutes.':'Optional outbound summaries only. Approvals always require signing in to TradeX. Leave the token blank to keep the saved credential.'}</p>
+ <form key={JSON.stringify(data)} className="controls" onSubmit={e=>{
+    e.preventDefault()
+    const form=e.currentTarget
+    const body:Row=Object.fromEntries(new FormData(form))
+    body.enabled=body.enabled==='on'
+    if(schedule)body.interval=Number(body.interval)
+    save.mutate(body,{onSuccess:()=>{if(!schedule)form.reset()}})
+ }}>
+ <label><input name="enabled" defaultChecked={data.enabled} type="checkbox"/> Enabled</label>
+ {schedule?<><label>Saved scan <select name="profile" defaultValue={data.profile} key={Object.keys(profiles.data?.profiles||{}).join()}>
+ <option value="">Choose profile</option>{Object.keys(profiles.data?.profiles||{}).map(k=><option key={k}>{k}</option>)}</select></label>
+ <label>First run IST <input type="time" min="08:00" max="15:30" name="start" defaultValue={data.start} required/></label>
+ <select name="interval" defaultValue={data.interval}>{[0,5,15,30,60].map(i=><option key={i} value={i}>{i?'Every '+i+' min in session':'Once per weekday'}</option>)}</select></>:
+ <><input type="password" name="token" autoComplete="new-password" placeholder={data.configured?'Token saved':'Bot token'}/><input name="chat" defaultValue={data.chat} placeholder="Chat ID"/></>}
+ <button disabled={save.isPending}>Save</button></form>
+ <p role="status">{save.error?.message||profiles.error?.message||(save.isSuccess?'Saved':'')}</p>
+ {schedule&&<><p>Next planned run · {data.next||'Disabled'}</p>
+ <h3>Saved scans</h3><Table rows={Object.entries<Row>(profiles.data?.profiles||{}).map(([name,q])=>({name,universe:q.universe,mode:q.mode,minimum:q.minScore,limit:q.limit,forward:q.forward}))}/></>}
+ </section>
+}

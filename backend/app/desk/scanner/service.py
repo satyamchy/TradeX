@@ -1,4 +1,4 @@
-﻿"""One cancellable scan per desk. Progress is exposed through the shared WebSocket."""
+"""One cancellable scan per desk. Progress is exposed through the shared WebSocket."""
 import asyncio
 from collections import Counter
 from datetime import datetime
@@ -29,6 +29,8 @@ class Scanner:
         self.thread = None
 
     def start(self,q):
+        if not self.store.paper.agent_enabled("discovery"):
+            raise RuntimeError("Discovery paused in Activity > Agents")
         with self.guard:
             if self.thread and self.thread.is_alive():
                 raise RuntimeError("A scan is already running")
@@ -138,7 +140,7 @@ class Scanner:
             self.update("Selecting candidates",95,selected=len(picked),rejected=len(rows)-len(picked),
                         reasons=dict(rejected),benchmark=bool(reference))
             self.store.save(self.current,rows,charts)
-            if q.forward and picked and not self.cancel.is_set():
+            if q.forward and picked and self.store.paper.controls["ai_analysis"] and not self.cancel.is_set():
                 self.update("Forwarding candidates to Module 2",97)
                 targets = [r["symbol"] for r in picked if r["qualifies"] and
                            r["freshness"]=="Delayed / unverified"][:q.forward]
@@ -159,10 +161,18 @@ class Scanner:
         finally:
             self.current = dict(self.current,finished=now_ist().isoformat())
             self.store.save(self.current)
+            with self.store.paper.transaction() as db:
+                db.event("discovery",None,key,dict(module="M1",agent="StockDiscoveryAgent",action="Scan "+self.current["status"],
+                    scan_id=key,status=self.current["status"],ms=round(self.current["elapsed"]*1000),
+                    selected=self.current["selected"],failures=self.current["failures"],provider=q.provider))
             self.record(self.current["status"],scanId=key,selected=self.current["selected"],
                         failures=self.current["failures"],seconds=self.current["elapsed"])
 
     def forward(self,key,symbols,automatic=False):
+        if not self.store.paper.controls["ai_analysis"]:
+            if automatic:
+                return
+            raise ValueError("AI analysis disabled in Profile")
         from .analysis import analyse
         with self.submissions:
             status = self.store.get(key)
@@ -173,7 +183,7 @@ class Scanner:
             if not all(r["selected"] for r in items):
                 raise ValueError("Only shortlisted stocks can be analysed")
             for row in items:
-                if automatic and self.cancel.is_set():
+                if not self.store.paper.controls["ai_analysis"] or (automatic and self.cancel.is_set()):
                     break
                 if row.get("analysis"):
                     continue

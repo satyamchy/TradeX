@@ -1,4 +1,4 @@
-﻿"""Isolated M5 tests. No network, real portfolio, or model credentials required."""
+"""Isolated M5 tests. No network, real portfolio, or model credentials required."""
 from datetime import timedelta
 from decimal import Decimal as D
 import json
@@ -70,6 +70,15 @@ class GuardianTests(TestCase):
             self.send("approve",approval=req["id"])
         self.assertEqual(self.row()["sold"],2)
         self.assertEqual(store.history(self.paper,self.row()["id"])[0]["pnl"],req["net"])
+
+    def test_equal_clock_approval_order(self):
+        from datetime import datetime, timezone
+        with patch("app.desk.ledger.datetime") as clock:
+            clock.now.return_value=datetime.now(timezone.utc)
+            self.send("sell",quantity=2,limit="100.10")
+            self.send("approve",approval=self.row()["approval"]["id"])
+        actions=[row["action"] for row in store.history(self.paper,self.row()["id"])]
+        self.assertEqual(actions[:3],["Paper LIMIT filled","Paper LIMIT requested","Loss approved"])
 
     def test_cutoff_rejection(self):
         self.service.sync(books(95))

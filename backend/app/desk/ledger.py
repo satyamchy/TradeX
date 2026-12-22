@@ -79,8 +79,15 @@ class Transaction:
         details["_scale"] = {k:len(str(row[k]).partition(".")[2]) for k in ("price","pnl")
                              if isinstance(row.get(k),str)}
         details["_fields"] = [k for k in fields if k in row]
-        extra.setdefault("created_at", datetime.now(timezone.utc))
-        self.add(t.events,source=source,wallet=wallet,position_ref=trace,details=details,**fields,**extra)
+        # Consecutive writes can share a clock tick. Preserve commit order even on coarse clocks.
+        if "created_at" not in extra:
+            at=datetime.now(timezone.utc)
+            previous=self.pending.get("last_event",self.cache.get("last_event"))
+            if previous and at<=previous:
+                at=previous+timedelta(microseconds=1)
+            self.pending["last_event"]=extra["created_at"]=at
+        table = t.events if source in ("paper","guardian") else t.research_events
+        self.add(table,source=source,wallet=wallet,position_ref=trace,details=details,**fields,**extra)
         self.pending[("history",wallet)] = None
         if source=="guardian":
             self.pending[("recent",None)] = None

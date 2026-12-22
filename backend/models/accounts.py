@@ -7,7 +7,14 @@ class Base(DeclarativeBase):
     updated_at = Column(DateTime(timezone=True), nullable=False, default=func.now(), server_default=func.now(), onupdate=func.now())
 
 
+CONTROL_FIELDS = ("trading", "ai_analysis", "buying", "selling")
+
+
 class User(Base):
+    trading = Column(Boolean, nullable=False, default=True, server_default="true")
+    ai_analysis = Column(Boolean, nullable=False, default=True, server_default="true")
+    buying = Column(Boolean, nullable=False, default=True, server_default="true")
+    selling = Column(Boolean, nullable=False, default=True, server_default="true")
     __tablename__ = "users"
     id = Column(String(32), primary_key=True)
     username = Column(String(64), unique=True, nullable=False)

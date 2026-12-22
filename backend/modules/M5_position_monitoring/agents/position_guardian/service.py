@@ -1,4 +1,4 @@
-﻿"""M5 orchestration. Model calls stay outside transactions and cannot set policies."""
+"""M5 orchestration. Model calls stay outside transactions and cannot set policies."""
 import logging
 from datetime import datetime
 from decimal import Decimal as D
@@ -123,6 +123,8 @@ class GuardianService:
             db.save_wallet(wallet,s)
 
     def _sell(self,db,row,state,qty,limit,reason,grant=None):
+        if not self.paper.allows("SELL"):
+            raise ValueError("Selling disabled in Profile")
         if row["blocked"]:
             raise ValueError(row["blocked"])
         if not qty or not limit or limit<=0:
@@ -207,6 +209,8 @@ class GuardianService:
         return rules.target
 
     def monitor(self):
+        if not self.paper.allows("SELL"):
+            return
         with self.paper.transaction() as db:
             for row in self._rows(db):
                 if row["blocked"] or row["approval"] or not row["settings"]["auto"]:
@@ -236,11 +240,17 @@ class GuardianService:
                 store.save(db,row["id"],state)
 
     def analyse(self,key=None,scheduled=False):
+        if not self.paper.controls["ai_analysis"] or not self.paper.agent_enabled("guardian"):
+            if scheduled:
+                return
+            raise ValueError("Check Profile controls and Activity > Agents")
         if not self.inference.acquire(blocking=False):
             return {"message":"Analysis already running"}
         try:
             results = []
             for row in self.view():
+                if not self.paper.controls["ai_analysis"]:
+                    break
                 if key and key!=row["id"]:
                     continue
                 interval = row["settings"]["interval"]

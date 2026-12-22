@@ -70,6 +70,9 @@ async def analyse(store,row):
             provider="LOCAL_TECHNICAL",configuration={"profile":"SCREEN_TECHNICAL","version":1},
             attempts=(existing.attempts+1 if existing else 1),started_at=started,completed_at=datetime.now(timezone.utc),
             error_message=None if report else "Invalid technical inputs",result=report)
+        db.event("research",None,row["scanId"],dict(module="M2",symbol=row["symbol"],scan_id=row["scanId"],
+            analysis_id=report_id,action="Technical analysis",status=values["status"],output=report,
+            provider="LOCAL_TECHNICAL",attempts=values["attempts"],error=values["error_message"]))
         if existing:
             db.put(t.analyses,{"request_key":key},**values)
         else:

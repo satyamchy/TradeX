@@ -1,7 +1,8 @@
-﻿import {useState} from 'react'
+import {useState} from 'react'
 import {useScanner,useSearch} from '../hooks/useScanner'
 import type {Row} from '../services/api'
 import {Results} from './Results'
+import { useControls } from '../controls'
 import './scanner.css'
 
 type Desk=ReturnType<typeof useScanner>
@@ -31,6 +32,7 @@ function Search({config:q,update}:{config:Row,update:(r:Row)=>void}){
 }
 
 function Configure({desk:d}:{desk:Desk}){
+ const {ai_analysis}=useControls()
  const [q,set]=useState<Row>(d.defaults)
  const [name,rename]=useState('')
  const update=(r:Row)=>set({...q,...r})
@@ -59,8 +61,8 @@ function Configure({desk:d}:{desk:Desk}){
  onChange={e=>update({weights:{...q.weights,[k]:+e.target.value}})}/></label>)}</div>
  <p>Score measures profile fit. Volume reaches full points at 3×, momentum at +3%, EMA spread at one ATR and turnover at ₹10 crore. Breakout requires a close above prior high and resistance. Sector and relative performance cap at +2 percentage points. Missing comparisons score zero.</p></details>
  <div className="controls">
- <label className="check"><input type="checkbox" checked={q.forward>0} onChange={e=>update({forward:e.target.checked?1:0})}/> Auto-forward top matches</label>
- {q.forward>0&&<input aria-label="Forward count" type="number" min={1} max={q.limit} value={q.forward} onChange={e=>update({forward:+e.target.value})}/>}
+ <label className="check"><input type="checkbox" disabled={!ai_analysis} checked={ai_analysis&&q.forward>0} onChange={e=>update({forward:e.target.checked?1:0})}/> Auto-forward top matches</label>
+ {ai_analysis&&q.forward>0&&<input aria-label="Forward count" type="number" min={1} max={q.limit} value={q.forward} onChange={e=>update({forward:+e.target.value})}/>}
  <input placeholder="Profile name" value={name} onChange={e=>rename(e.target.value)}/>
  <button disabled={!name.trim()||d.pending} onClick={()=>d.save(name.trim(),q)}>Save profile</button>
  <button onClick={()=>{set(d.defaults);rename('')}}>Reset filters</button></div>
@@ -72,6 +74,7 @@ function Configure({desk:d}:{desk:Desk}){
 }
 
 export default function Scanner({live}:{live?:Row}){
+ const {ai_analysis}=useControls()
  const d=useScanner(live)
  const s=d.current
  return <div className="scanner">
@@ -94,7 +97,7 @@ export default function Scanner({live}:{live?:Row}){
  <p>{s.events.join(' → ')}</p>{Object.entries(s.reasons||{}).map(([k,v])=><div key={k}>{k} · {String(v)}</div>)}
  <pre>{JSON.stringify(s.config,null,2)}</pre></details>
  </section>}
- {s&&s.status!=='RUNNING'&&d.rows.length>0&&<Results key={s.id} scan={s} rows={d.rows} send={d.forward} pending={d.pending}/>}
+ {s&&s.status!=='RUNNING'&&d.rows.length>0&&<Results key={s.id} scan={s} rows={d.rows} send={d.forward} pending={!ai_analysis||d.pending}/>}
  </div>
 }
 

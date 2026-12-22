@@ -1,4 +1,4 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { Chart } from '../Chart'
 import { Table } from '../components'
 import { useCandles } from '../hooks/useScanner'
@@ -36,6 +36,9 @@ function Detail({ row: r, close }: { row: Row, close: () => void }) {
   </section>
 }
 
+import {Journey} from '../Timeline'
+import {OpenStock} from '../Stock'
+
 type Props = { scan: Row, rows: Row[], pending: boolean, send: (symbols: string[]) => void }
 export function Results({ scan, rows, pending, send }: Props) {
   const [scope, selectScope] = useState(scan.selected ? 'Selected' : 'All')
@@ -66,7 +69,7 @@ export function Results({ scan, rows, pending, send }: Props) {
       <table><thead><tr><th>Research</th>{Object.entries(fields).map(([k, title]) => <th key={k}>
         <button onClick={() => { order({ key: k, dir: sort.key === k ? -sort.dir : 1 }); go(0) }}>{title} {sort.key === k ? (sort.dir === 1 ? '↑' : '↓') : ''}</button></th>)}</tr></thead>
         <tbody>{filtered.slice(page * 10, page * 10 + 10).map(r => <tr key={r.symbol}>
-          <td>{r.selected && !r.analysis ? <><input type="checkbox" aria-label={'Select ' + r.symbol} checked={selected.includes(r.symbol)}
+          <td><Journey symbol={r.symbol} trace={scan.id}/><OpenStock symbol={r.symbol} scan={scan.id} source={r.provider} minutes={r.minutes}/> {r.selected && !r.analysis ? <><input type="checkbox" aria-label={'Select ' + r.symbol} checked={selected.includes(r.symbol)}
             onChange={e => choose(e.target.checked ? [...selected, r.symbol] : selected.filter(s => s !== r.symbol))} />{' '}
             <button disabled={pending} onClick={() => { inspect(r.symbol); send([r.symbol]) }}>Analyse</button></> : r.selected ? 'Analysed' : 'Rejected'}</td>
           {Object.keys(fields).map(k => <td key={k} className={k === 'reason' ? 'reason' : k === 'change' ? (r.change < 0 ? 'loss' : 'gain') : ''}>

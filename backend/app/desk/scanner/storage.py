@@ -41,6 +41,13 @@ class Store:
                 db.conn.execute(t.results.insert().values([
                     dict(user_id=db.uid,scan_id=key,symbol=r["symbol"],ordinal=i,metrics=metrics(r))
                     for i,r in enumerate(rows)]))
+                db.conn.execute(t.research_events.insert(),[
+                    dict(user_id=db.uid,source="discovery",position_ref=key,symbol=row["symbol"],
+                         action="Shortlisted" if row.get("selected") else "Screen rejected",
+                         created_at=datetime.now(timezone.utc),
+                         details=dict(module="M1",scan_id=key,provider=row.get("provider"),score=row.get("score"),
+                                      reason=row.get("reason"),conditions=row.get("conditions"),rank=row.get("rank")))
+                    for row in rows])
         if charts and self.limit and self.ttl:
             packed = {symbol:zlib.compress(json.dumps(bars,separators=(",",":")).encode(),1)
                       for symbol,bars in charts.items()}

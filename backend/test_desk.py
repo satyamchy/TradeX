@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from unittest.mock import patch, Mock
 from test_auth import authenticated, fixture_wallet
 from app.desk.main import app
@@ -113,7 +113,22 @@ class PaperTests(unittest.TestCase):
         self.assertIsNone(self.wallet.snapshot("DEMO")["position"])
         self.assertNotEqual(self.wallet.snapshot("DEMO")["cash"],"100000")
 
+    def test_entry_approval(self):
+        self.send("Running")
+        for _ in range(350):
+            self.send(None)
+            pending=self.wallet.snapshot("DEMO").get("pendingEntry")
+            if pending:
+                break
+        self.assertTrue(pending)
+        self.assertIsNone(self.wallet.snapshot("DEMO")["position"])
+        self.wallet=fixture_wallet(self.path)
+        cmd=Command(wallet="DEMO",action="approve_entry",approval=pending["id"],key=uuid4())
+        self.assertIn("FILLED",self.wallet.process("DEMO",self.q,self.bars,cmd))
+        self.assertIn("Duplicate",self.wallet.process("DEMO",self.q,self.bars,cmd))
+
     def test_auto(self):
+        self.wallet.process("DEMO",self.q,self.bars,Command(wallet="DEMO",action="policy",key=uuid4(),requireApproval=False))
         self.send("Running")
         for _ in range(90):
             self.send(None)

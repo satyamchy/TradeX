@@ -1,4 +1,4 @@
-﻿"""Shared one-minute history, completed IST bars and local studies."""
+"""Shared one-minute history, completed IST bars and local studies."""
 from datetime import datetime, time, timedelta
 from .rules import enrich
 from math import sin, isfinite
@@ -86,6 +86,25 @@ class Market:
         start = request.start or end-timedelta(days=6)
         if not 0 <= (end-start).days <= 29 or end > today:
             raise ValueError("Choose up to 30 days ending today or earlier")
+        if getattr(request,"source",None)=="Yahoo" and request.symbol!="DEMO":
+            from .scanner.providers import Yahoo
+            if request.minutes not in (5,15):
+                raise ValueError("Yahoo research supports 5 or 15 minute bars")
+            cache_key=("Yahoo",request.symbol,request.minutes)
+            with self.lock:
+                stamp,rows=self.cache.get(cache_key,(-100,[]))
+                if not rows or monotonic()-stamp>=90:
+                    rows=Yahoo().fetch([request.symbol],request.minutes).get(request.symbol,[])
+                    if len(self.cache)>=16:
+                        self.cache.pop(next(iter(self.cache)))
+                    self.cache[cache_key]=(monotonic(),rows)
+            now=now_ist().timestamp()
+            bars=[b.copy() for b in rows if start<=datetime.fromtimestamp(b["time"],IST).date()<=end
+                  and b["time"]+request.minutes*60<=now and all(isfinite(v) for v in b.values())]
+            if not bars:
+                raise ValueError("No completed Yahoo candles in this range")
+            return dict(source="Yahoo · delayed / unverified",symbol=request.symbol,
+                        bars=studies(bars,request.fast,request.slow))
         key = request.symbol, start, end+timedelta(days=1)
         demo = request.symbol == "DEMO"
         with self.lock:

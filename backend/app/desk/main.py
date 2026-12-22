@@ -9,6 +9,7 @@ from .broker import DhanBroker
 from .scanner.service import Scanner
 from fastapi.responses import RedirectResponse
 from .worker import single_worker
+from .discovery import worker
 from .market import Market
 from .router import step
 from .paper import PaperBroker
@@ -29,7 +30,7 @@ from config.database import connect
 from config.init_db import initialize
 from config.settings import hosts, origins, ROOT, cookie
 from config.auth_middleware import guard, identity
-from models.accounts import User, Broker
+from models.accounts import User, Broker, CONTROL_FIELDS
 from app.shared.security import decrypt_secret
 from routes import auth_routes, broker_routes, user_routes, trading_routes
 
@@ -64,7 +65,16 @@ async def refresh(broker,guardian,state):
         except Exception:
             logging.exception("Guardian reconciliation failed")
             await asyncio.to_thread(guardian.sync,{})
+        if latest.get("Orders") or latest.get("Trades"):
+            from modules.M6_activity.workspace import observe_broker
+            try:
+                await asyncio.to_thread(observe_broker,state,latest)
+            except Exception:
+                logging.warning("Unable to record broker observations")
         latest.pop("RecentTrades",None)
+        if latest["status"].startswith("Authentication failed") and state.account["status"]!=latest["status"]:
+            with state.paper.transaction() as db:
+                db.event("broker",None,uuid4().hex,dict(module="M6",action="Broker authentication failed",status="FAILED"))
         state.account = latest
         await asyncio.sleep(15 if latest["status"] == "Connected" else 60)
 
@@ -90,13 +100,14 @@ class Desks:
             state = SimpleNamespace(account={"status":"Checking Dhan"})
             state.paper = await asyncio.to_thread(PaperBroker,self.db.kw["bind"],user.id)
             state.paper.owner_id = 1 if user.legacy else int(user.id[:15],16)
+            state.paper.controls = {key: getattr(current,key) for key in CONTROL_FIELDS}
             state.market = Market(DhanBroker(client,token))
             state.scanner = await asyncio.to_thread(Scanner,state.paper,state.market)
             scope = sha256(client.encode()).hexdigest()[:20]
             state.guardian = GuardianService(state.paper,state.market,scope)
             state.activity = None  # desk events are persisted atomically in activity_logs
             with events.scope(owner=state.paper.owner_id):
-                state.tasks = [asyncio.create_task(scheduled(state.guardian)),
+                state.tasks = [asyncio.create_task(worker(state)),asyncio.create_task(scheduled(state.guardian)),
                                asyncio.create_task(monitor(state)),
                                asyncio.create_task(refresh(DhanBroker(client,token),state.guardian,state))]
             self.items[user.id] = state
@@ -168,21 +179,25 @@ app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=hosts)
 
 
+# Service diagnostics. No dedicated dashboard page.
 @app.get("/api/v1/health")
 async def health(request: Request):
     return dict(ready=True,dhan=request.state.desk.account["status"],execution="PAPER")
 
 
+# Activity and Analytics API call history.
 @app.get("/api/v1/activity")
 def activity(request: Request):
     return {"rows":request.state.desk.paper.activity()}
 
 
+# Dashboard and shared workspace data, including Orders, Funds and Trades.
 @app.get("/api/v1/snapshot")
 async def snapshot(request: Request):
     return await trading_routes.snapshot(request.state.desk,request.state.user.role)
 
 
+# Live updates for the workspace and restricted viewer dashboard.
 @app.websocket("/api/v1/events")
 async def desk_events(ws: WebSocket):
     if ws.headers.get("origin") not in origins:
@@ -202,6 +217,7 @@ async def desk_events(ws: WebSocket):
         pass
 
 
+# Direct Stock Scanner link redirects to the frontend hash route.
 @app.get("/scanner",include_in_schema=False)
 def scanner_page():
     return RedirectResponse("/#/scanner")

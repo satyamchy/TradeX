@@ -1,6 +1,6 @@
 """Single-position paper simulation with atomic state and event writes."""
 from .ledger import Ledger
-from models.trading import logs
+from models.trading import logs, preferences, journeys
 from decimal import Decimal as D
 from uuid import uuid4
 from app.trading.nse_session import now_ist, is_nse_cash_session_open
@@ -10,7 +10,7 @@ from .analytics import performance
 
 
 def initial(symbol):
-    return dict(symbol=symbol, cash="100000", daily="0", day="", count=0, position=None,
+    return dict(symbol=symbol, requireApproval=True, strategy="EMA", cash="100000", daily="0", day="", count=0, position=None,
                 mode="Stopped", cursor=0, last=0, mark=None, allocation="25000", loss="500",
                 dailyLimit="1500", limit=10, trailing=False, message="Waiting for market data")
 
@@ -18,12 +18,25 @@ def initial(symbol):
 class PaperBroker:
     """Paper market fills are synchronous. Real broker writes are never available."""
     def __init__(self, engine, user_id):
+        self.controls = dict(trading=True, buying=True, selling=True, ai_analysis=True)
         self.ledger = Ledger(engine,user_id)
         self.owner_id = int(user_id[:15],16)
         with self.transaction() as db:
             for name in ("DEMO","NSE"):
                 if db.wallet(name) is None:
                     db.save_wallet(name,initial("DEMO" if name=="DEMO" else "RELIANCE"))
+
+    def atr(self,strategy):
+        with self.transaction() as db:
+            return (db.state(preferences,"name","atr") or {}).get(strategy,1)
+
+    def agent_enabled(self,name):
+        with self.transaction() as db:
+            return (db.state(preferences,"name","agents") or {}).get(name,name!="weekly")
+
+    def allows(self, side):
+        controls = self.controls
+        return controls["trading"] and controls["buying" if side == "BUY" else "selling"]
 
     def transaction(self):
         return self.ledger.transaction()
@@ -40,6 +53,7 @@ class PaperBroker:
         with self.transaction() as db:
             state = self.read(db,name)
             history = db.cached_history(wallet=name)
+            state["maxPositions"]=(db.state(preferences,"name","limits") or {}).get("maxPositions",2)
             state["events"] = history[:200]
             state["stats"] = performance(row for row in reversed(history) if row.get("pnl") is not None)
             pos = state["position"]
@@ -57,8 +71,23 @@ class PaperBroker:
         with self.transaction() as db:
             s = self.read(db,name)
             action = cmd.action if cmd else "tick"
+            if action == "Running" and not self.controls["trading"]:
+                raise ValueError("Trading disabled in Profile")
+            if action in ("BUY","SELL") and not self.allows(action):
+                raise ValueError(f"{action} disabled in Profile")
+            if action == "tick" and not self.controls["trading"]:
+                return "Trading disabled"
             if cmd and not db.claim("paper",cmd.key):
                 return "Duplicate request ignored"
+            if cmd and cmd.expectedSymbol and cmd.expectedSymbol!=s["symbol"]:
+                raise ValueError("Wallet symbol changed. Review again.")
+            pending=s.get("pendingEntry")
+            approving=action=="approve_entry"
+            if action in ("approve_entry","reject_entry"):
+                if not pending or str(cmd.approval)!=pending["id"] or s["mode"]!="Running":
+                    raise ValueError("Entry approval expired")
+            if pending and action in ("BUY","SELL","Running","select"):
+                raise ValueError("Resolve the pending entry first")
             if action=="select":
                 if s["position"] or s["mode"]=="Running" or name=="DEMO" or q.symbol=="DEMO":
                     raise ValueError("Stop automation and close paper positions before changing NSE symbol")
@@ -67,15 +96,46 @@ class PaperBroker:
                 return "Symbol changed, retry"
             if action=="tick" and not s["position"] and s["mode"]!="Running":
                 return "Idle"
-            trace = (s["position"] or {}).get("trace",uuid4().hex[:12])
+            trace = (s["position"] or pending or {}).get("trace",uuid4().hex[:12])
+            if action=="Running":
+                s["researchJourney"]=cmd.journey
+            if action in ("BUY","SELL") and cmd.journey and not s["position"]:
+                db.put(journeys,{"symbol":s["symbol"],"child":trace},parent=cmd.journey)
             def event(module, text, **fields):
                 s["message"] = text
                 row = dict(at=now_ist().isoformat(timespec="seconds"), symbol=s["symbol"],
                            module=module, action=text, trace=trace, **fields)
+                row.update(correlation_id=trace,position_id=trace if s["position"] or "FILLED" in text else None)
+                if cmd:
+                    row["request_id"]=str(cmd.key)
+                if "FILLED" in text:
+                    row.update(order_id=str(cmd.key) if cmd else uuid4().hex,trade_id=uuid4().hex)
                 db.event("paper",name,trace,row)
             def save():
                 db.save_wallet(name,s)
                 return s["message"]
+            if pending:
+                if action in ("Paused","Stopped","Emergency","settings","reject_entry","policy"):
+                    s.pop("pendingEntry")
+                    event("M4","Entry rejected" if action=="reject_entry" else "Entry cancelled")
+                    if action=="reject_entry":
+                        return save()
+                elif action=="tick":
+                    if name=="DEMO" or now_ist().timestamp()<pending["end"]+105:
+                        return "Waiting for approval"
+                    s.pop("pendingEntry")
+                    event("M4","REJECTED · expired entry")
+                    return save()
+                elif not approving:
+                    raise ValueError("Resolve the pending entry first")
+            if action=="Running" and not (db.state(preferences,"name","strategies") or {}).get(s.get("strategy","EMA"),True):
+                raise ValueError("Enable this strategy in Strategies before starting")
+            if action=="policy":
+                if s["mode"]=="Running" or s["position"]:
+                    raise ValueError("Stop automation and close positions before policy changes")
+                s.update(requireApproval=cmd.requireApproval,strategy=cmd.strategy)
+                event("M4","Automation policy saved",strategy=cmd.strategy,requireApproval=cmd.requireApproval)
+                return save()
             if s["mode"]=="Emergency" and s["position"] and action in ("Running","Paused","Stopped"):
                 return "Emergency exit still pending"
             if action in ("Running","Paused","Stopped","Emergency"):
@@ -84,7 +144,9 @@ class PaperBroker:
             if action=="settings":
                 s.update(allocation=str(cmd.allocation),loss=str(cmd.loss),dailyLimit=str(cmd.dailyLimit),
                          limit=cmd.limit,trailing=cmd.trailing)
-                event("M4","Risk settings saved")
+                if cmd.maxPositions is not None:
+                    db.save(preferences,"name","limits",{"maxPositions":cmd.maxPositions})
+                event("M4","Risk settings saved",allocation=s["allocation"],loss=s["loss"],dailyLimit=s["dailyLimit"],limit=s["limit"],maxPositions=cmd.maxPositions)
                 return save()
             if not bars:
                 if action=="exit" and s["position"]:
@@ -113,6 +175,7 @@ class PaperBroker:
             if s["day"]!=str(t.date()):
                 s.update(day=str(t.date()),daily="0",count=0)
             entry = D(s["mark"])
+            q.atr_multiplier=(db.state(preferences,"name","atr") or {}).get(q.strategy,1)
             sig = signal(q,bars,i)
             pos = s["position"]
             if pos:
@@ -140,6 +203,9 @@ class PaperBroker:
                         candidate=entry-direction*D(pos["distance"])
                         if direction*(candidate-stop)>0:
                             pos["stop"]=str(candidate)
+                if why and not self.allows("SELL" if direction == 1 else "BUY"):
+                    event("M5","Exit blocked by Profile controls")
+                    return save()
                 if why and pos["side"]=="BUY" and pos.get("managed"):
                     if (db.guardian(pos["trace"]) or {}).get("approval"):
                         s["message"] = "Loss approval required · open Positions"
@@ -170,27 +236,50 @@ class PaperBroker:
                 s.update(mode="Stopped",cursor=0,last=0)
                 event("M5","Replay complete · start again to replay")
                 return save()
-            auto = action=="tick" and s["mode"]=="Running"
+            auto = (action=="tick" or approving) and s["mode"]=="Running"
+            if approving:
+                s.pop("pendingEntry")
+                if not fresh or end!=pending["end"] or sig["side"]!=pending["side"] or str(entry)!=pending["price"]:
+                    event("M4","REJECTED · signal changed or expired")
+                    return save()
             if auto:
-                event("M3",sig["side"],reason=sig["reason"],bar=sig["timestamp"])
+                event("M3",sig["side"],reason=sig["reason"],bar=sig["timestamp"],decision_id=trace,output=sig)
+            if auto and sig["entry"] and s.get("researchJourney") and not approving:
+                db.put(journeys,{"symbol":s["symbol"],"child":trace},parent=s["researchJourney"])
             if action in ("BUY","SELL") or (auto and sig["entry"]):
                 side = sig["side"] if auto else action
+                if not self.allows(side):
+                    event("M4",side+" disabled in Profile")
+                    return save()
                 sign = 1 if side=="BUY" else -1
                 distance = abs(entry-D(sig["stop"])) if auto else cmd.distance
                 stop,target = entry-sign*distance, entry+sign*2*distance
                 qty = min(int(D(s["loss"])/distance),int(min(D(s["allocation"]),D(s["cash"]))/entry)) if auto else cmd.quantity
                 ready = fresh and t.strftime("%H:%M")<"14:45" and i>=21 and bars[i-1]["time"]+300==b["time"]
                 reason = check(s,side,entry,stop,target,qty,ready)
+                if (db.state(preferences,"name","limits") or {}).get("maxPositions",2)==1 and db.wallet("NSE" if name=="DEMO" else "DEMO")["position"]:
+                    reason="Account open position limit"
+                if auto and not (db.state(preferences,"name","strategies") or {}).get(q.strategy,True):
+                    reason="Strategy disabled"
                 if s["mode"] in ("Paused","Emergency"):
                     reason="Entries paused"
+                if approving and (qty!=pending["quantity"] or str(stop)!=pending["stop"] or str(target)!=pending["target"]):
+                    reason="Approval terms changed"
                 if reason:
                     event("M4","REJECTED · "+reason)
                 else:
                     event("M4","APPROVED · within paper limits",risk=str(distance*qty))
+                    if auto and s.get("requireApproval",True) and not approving:
+                        s["pendingEntry"]=dict(id=str(uuid4()),trace=trace,end=end,price=str(entry),
+                            stop=str(stop),target=str(target),quantity=qty,side=side)
+                        event("M4","Purchase approval required",quantity=qty,price=str(entry),side=side)
+                        return save()
+                    if approving:
+                        event("M4","Entry approved by user",approval=pending["id"])
                     s["count"]+=1
                     s["position"]=dict(side=side,entry=str(entry),quantity=qty,stop=str(stop),
                         target=str(target),distance=str(distance),trace=trace,day=s["day"],
-                        strategy="EMA 9/21" if auto else "Manual",opened=t.isoformat(),
+                        strategy=sig["strategy"] if auto else "Manual",opened=t.isoformat(),
                         reason=sig["reason"] if auto else "")
                     event("M5","FILLED · "+side,price=str(entry),quantity=qty)
             return save()

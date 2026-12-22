@@ -10,7 +10,42 @@ body {
 .shell {
     display: grid;
     grid-template-columns: 210px 1fr;
-    min-height: 100vh
+    grid-template-rows: minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden
+}
+
+.shell > aside,
+.shell main {
+    overflow: auto;
+    overscroll-behavior: contain
+}
+
+.shell > div {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr)
+}
+
+.shell main {
+    width: 100%;
+    margin: 0 auto;
+    padding-top: 0;
+    scroll-padding-top: 72px
+}
+
+.shell main > h1 {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: #0a1019;
+    padding: 16px 0;
+    margin-bottom: 4px
+}
+
+.shell main > .notice:first-child {
+    margin-top: 16px
 }
 
 .mini {
@@ -155,9 +190,78 @@ p,
     margin-bottom: 14px
 }
 
+.stockSearch { position: relative; flex: 1; max-width: 420px }
+.inbox {position:relative}
+.inbox section {position:fixed;right:3vw;top:76px;max-height:68dvh;width:min(480px,94vw);overflow:auto;box-shadow:0 15px 50px #000a}
+.alertRow {display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #253449;padding:8px 0}
+.alertRow button,.journeyLink {background:transparent;color:#71ddc6;font-size:12px}
+.timeline article {margin-left:8px;padding:14px 20px;border-left:2px solid #275558;position:relative}
+.timeline article::before {content:'';position:absolute;left:-6px;top:25px;width:10px;height:10px;background:#69ebcd;border-radius:50%}
+.timeline b {color:#edf6ff;font-size:16px}
+.timeline summary,summary {cursor:pointer;color:#83bde9}
+.timeline pre,section pre {white-space:pre-wrap;overflow-wrap:anywhere;background:#08111d;padding:14px}
+.stockSearch input { width:100% }
+.stockSearch section { position:absolute; top:100%; z-index:30; width:100%; max-height:50dvh; overflow:auto; box-shadow:0 15px 30px #0008 }
+.stockSearch button { width:100%; text-align:left; margin-bottom:4px }
+.walletGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr)); gap:14px }
+.walletGrid h2 { margin:10px 0 }
+.walletGrid button { margin-top:14px }
+.shell aside nav { margin:24px 0 }
+.shell aside nav a { margin-bottom:6px }
+.shell main > .controls { margin-bottom:14px }
+.shell header { z-index:15; position:relative }
+@media(max-width:760px){
+ .shell aside nav {margin:0}
+ .shell header {padding:6px; gap:6px; font-size:11px}
+ .stockSearch {min-width:50%}
+ .stockSearch section {min-width:220px}
+}
+.nav-group small {
+    display: block;
+    margin: 16px 12px 6px;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #8299b6
+}
+.subpages, .stages {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 18px
+}
+.subpages { border-bottom: 1px solid #283b52 }
+.subpages a { padding: 8px 12px; border-bottom: 2px solid transparent }
+.subpages .active { color: #67ebca; border-color: currentColor }
+.workflow, .preferences { border-radius: 12px }
+.workflow b, .preferences b { color: #e3eefe }
+.workflow .controls b { margin-right: auto }
+.workflow button, .preferences button { background: #0c1522; color: #aec2d9 }
+.workflow button[aria-pressed=true], .preferences button[aria-checked=true] {
+    background: #133935;
+    color: #70efd1;
+    border-color: #368975
+}
+.workflow button:hover { border-color: #6bcdb7 }
+.stages { margin: 16px 0; gap: 20px }
+.stages button { text-align: left; flex: 1 1 98px; position: relative; font-weight: 600 }
+.stages button:not(:last-child)::after { content: '→'; position: absolute; right: -17px; top: 30%; color: #7690ac }
+.stages small { display: block; font-weight: 400; letter-spacing: .1em }
+.stage-note b, .stage-note a { margin-right: 8px }
+.stage-note a { white-space: nowrap }
+.workflow p { margin-top: 12px; font-size: 13px }
+.preferences { max-width: 760px }
+.preference { display: flex; gap: 16px; justify-content: space-between; align-items: center; border-top: 1px solid #27384d; margin-top: 16px; padding-top: 16px }
+.preference button { min-width: 70px; border-radius: 24px }
+.preference button::before { content: '●'; margin-right: 6px }
 @media(max-width:760px) {
+    .nav-group { display: contents }
+    .nav-group small { display: none }
+    .stages { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px }
+    .stages button:not(:last-child)::after { content: none }
+    .subpages { gap: 2px }
     .shell {
-        display: block
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr)
     }
 
     nav {
@@ -168,6 +272,7 @@ p,
     }
 
     aside {
+        max-height: 35dvh;
         padding: 10px
     }
 }
@@ -201,3 +306,39 @@ p,
 .auth-form button { background: #56dfbb; color: #081d20; font-weight: 650; padding: 11px }
 .auth-form button:disabled { opacity: .6 }
 .auth-form :focus-visible { outline: 2px solid #56dfbb }
+
+
+/* Keep chart space available on compact displays. */
+.stockSteps { margin-left:auto; gap:8px; font-size:13px }
+.stockContext { padding:10px 14px }
+.stockActions { margin:0 0 12px }
+.stockActions select { margin-left:auto }
+.shell button:disabled { cursor:not-allowed; opacity:.54 }
+.shell button:focus-visible,.shell a:focus-visible { outline:2px solid #7deada; outline-offset:2px }
+.shell .walletGrid section { background:linear-gradient(125deg,#142336,#101b2a); padding:20px }
+.shell .walletGrid p { margin:8px 0 }
+.shell .walletGrid button { margin-right:6px }
+.shell section>h3:first-child { margin-top:0 }
+.shell main>h1 { letter-spacing:-.5px; font-size:24px }
+.shell table thead { position:sticky; top:0; background:#111b29 }
+@media(max-width:760px){
+ .shell aside {display:flex; align-items:center; gap:6px; padding:5px 8px}
+ .shell aside b { display:none }
+ .shell aside nav {flex:1;min-width:0}
+ .shell aside nav a {margin:0;padding:7px 9px;font-size:13px}
+ .shell aside>button {font-size:12px;padding:6px;white-space:nowrap}
+ .shell main>h1 {font-size:19px;padding:9px 0}
+ .shell .subpages {flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;margin-bottom:10px}
+ .shell .subpages a {padding:6px 10px}
+ .shell main .stockContext {gap:6px;padding:6px;margin-bottom:8px}
+ .stockContext select {padding:5px}
+ .stockSteps {display:none}
+ .shell main .stockActions {gap:5px}
+ .stockActions button,.stockActions select {font-size:12px;padding:7px}
+ .shell section {padding:12px}
+ .shell header {padding:6px 10px}
+ .shell header .inbox section {top:130px}
+ .shell header .stockSearch section {padding:8px}
+ .shell main .controls {gap:7px}
+ .shell main .walletGrid section {padding:14px}
+}

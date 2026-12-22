@@ -25,8 +25,17 @@ def unique(*keys):
     return UniqueConstraint("user_id", *keys)
 
 
+preferences = owned("desk_preferences", Column("name", String, nullable=False),
+                    Column("state", doc, nullable=False), unique("name"))
 wallets = owned("paper_wallets", Column("name", String, nullable=False),
     Column("state", doc, nullable=False), unique("name"))
+journeys = owned("journey_links", Column("symbol",String,nullable=False),Column("parent",String,nullable=False),
+    Column("child",String,nullable=False),unique("symbol","child"),Index("journey_parent","user_id","symbol","parent"))
+research_events = owned("research_events", Column("source", String, nullable=False),
+    Column("wallet", String), Column("position_ref", String), Column("action", String),
+    Column("symbol", String), Column("quantity", Integer), Column("price", Numeric),
+    Column("pnl", Numeric), Column("details", doc, nullable=False),
+    Index("research_by_symbol","user_id","symbol","created_at"))
 events = owned("trading_events", Column("source", String, nullable=False),
     Column("wallet", String), Column("position_ref", String), Column("action", String),
     Column("symbol", String), Column("quantity", Integer), Column("price", Numeric),

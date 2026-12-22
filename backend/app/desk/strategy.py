@@ -1,4 +1,4 @@
-﻿"""Completed-bar strategy signals. Prices are rounded to the configured paper tick."""
+"""Completed-bar strategy signals. Prices are rounded to the configured paper tick."""
 from decimal import Decimal as D, ROUND_HALF_UP
 from datetime import datetime
 from .rules import RULES
@@ -30,7 +30,7 @@ def signal(q, bars, i):
         elif direction < 0:
             side, reason = "SELL", text+" · bearish"
     entry = price(b["close"])
-    risk = max(TICK,price(b["atr"])) * (1 if side=="BUY" else -1)
+    risk = max(TICK,price(D(str(b["atr"]))*D(str(getattr(q,"atr_multiplier",1))))) * (1 if side=="BUY" else -1)
     return dict(symbol=q.symbol, strategy=f"EMA {q.fast}/{q.slow} v1" if q.strategy=="EMA" else q.strategy+" v1", minutes=q.minutes,
                 side=side, reason=reason, timestamp=ist(b["time"]+q.minutes*60).isoformat(),
                 reference=b["close"], entry=str(entry) if side!="NO_TRADE" else None,

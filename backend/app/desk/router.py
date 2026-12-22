@@ -1,4 +1,4 @@
-﻿from datetime import date
+from datetime import date
 from .rules import RULES
 from typing import Annotated, Literal
 from decimal import Decimal
@@ -11,6 +11,8 @@ router = APIRouter(prefix="/api/v1")
 
 
 class Query(BaseModel):
+    journey: str | None = Field(None,pattern="^[a-f0-9]{32}$")
+    source: Literal["Synthetic","Dhan","Yahoo"]="Dhan"
     strategy: str = Field(default="EMA",pattern="^("+"|".join(RULES)+")$")
     symbol: str = Field(pattern=r"^[A-Z0-9&.-]{1,24}$")
     minutes: Literal[1,5,15,30] = 5
@@ -18,15 +20,22 @@ class Query(BaseModel):
     end: date | None = None
     fast: int = Field(default=9, ge=2, le=50)
     slow: int = Field(default=21, ge=3, le=100)
+    atr_multiplier:float=Field(1,ge=0.5,le=4)
 
 
+# Market Watch chart and candle history.
 @router.post("/market")
 def market(q: Query, request: Request):
     """Completed regular-session NSE candles. DEMO always uses synthetic data."""
     if q.fast >= q.slow:
         raise HTTPException(422, "Fast period must be shorter than slow")
     try:
-        return request.state.desk.market.load(q)
+        desk=request.state.desk
+        data=desk.market.load(q)
+        if q.journey:
+            from modules.M6_activity.workspace import market_event
+            market_event(desk,q,data)
+        return data
     except (UnicodeError,ZeroDivisionError):
         raise HTTPException(503,"Invalid market response") from None
     except ValueError as e:
@@ -43,16 +52,22 @@ class Study(Query):
     cost: Decimal = Field(default=Decimal("1"), ge=0, max_digits=10, decimal_places=2)
 
 
+# Strategies and Signals evaluation.
 @router.post("/signals")
 def signals(q: Study, request: Request):
     """Latest completed bar and prior crossover events, analysis only."""
-    return evaluate(q, market(q, request))
+    from modules.M6_activity.workspace import research
+    q.atr_multiplier=request.state.desk.paper.atr(q.strategy)
+    return research(request.state.desk,q,market(q, request),False)
 
 
+# Backtesting results for the selected strategy.
 @router.post("/backtest")
 def historical(q: Study, request: Request):
     """One share per trade. Flat round-trip cost and no overnight carry."""
-    return backtest(q, market(q, request))
+    from modules.M6_activity.workspace import research
+    q.atr_multiplier=request.state.desk.paper.atr(q.strategy)
+    return research(request.state.desk,q,market(q, request),True)
 
 
 
@@ -62,7 +77,13 @@ def historical(q: Study, request: Request):
 class Command(BaseModel):
     key: UUID
     wallet: Literal["DEMO","NSE"]
-    action: Literal["BUY","SELL","exit","Running","Stopped","Paused","Emergency","select","settings"]
+    action: Literal["BUY","SELL","exit","Running","Stopped","Paused","Emergency","select","settings","approve_entry","reject_entry","policy"]
+    approval: UUID | None = None
+    requireApproval: bool = True
+    expectedSymbol: str | None = None
+    journey: str | None = Field(None,pattern="^[a-f0-9]{32}$")
+    maxPositions: int | None=Field(None,ge=1,le=2)
+    strategy: str = Field(default="EMA",pattern="^("+"|".join(RULES)+")$")
     symbol: str = Field(default="RELIANCE",pattern=r"^[A-Z0-9&.-]{1,24}$")
     quantity: int = Field(default=1,ge=1,le=100000)
     distance: Decimal = Field(default=Decimal("1"),gt=0,max_digits=8,decimal_places=2)
@@ -78,6 +99,7 @@ def step(state, wallet, cmd=None):
     if not cmd and not s["position"] and s["mode"]!="Running":
         return
     q = Query(symbol=cmd.symbol if cmd and cmd.action=="select" else s["symbol"])
+    q.strategy = s.get("strategy","EMA")
     if wallet=="DEMO":
         q.start, q.end = date(2026,1,5), date(2026,1,9)
     try:
@@ -87,6 +109,7 @@ def step(state, wallet, cmd=None):
     return state.paper.process(wallet,q,bars,cmd)
 
 
+# Trading page manual orders, automation and risk settings.
 @router.post("/paper")
 def paper(cmd: Command, request: Request, x_tradex: Literal["local"] = Header()):
     """Paper only. Use a unique request key. Pausing preserves exit checks."""
@@ -98,9 +121,10 @@ def paper(cmd: Command, request: Request, x_tradex: Literal["local"] = Header())
         raise HTTPException(422,str(e)) from None
 
 
+# Strategy choices on Strategies and Signals and Backtesting.
 @router.get("/strategies")
 def strategies():
-    """Manual research strategies. Automated execution remains pinned to EMA."""
+    """Manual research strategies. Automated paper execution uses the saved wallet strategy."""
     return {k:rule[1] for k,rule in RULES.items()}
 
 
@@ -111,6 +135,7 @@ class Watch(BaseModel):
     symbols: list[Annotated[str,Field(pattern=r"^[A-Z0-9&.-]{1,24}$")]] = Field(min_length=1,max_length=12)
 
 
+# Market Watch watchlist quotes.
 @router.post("/quotes")
 def quotes(watch: Watch, request: Request):
     """One Dhan quote request for the selected watchlist."""
@@ -120,6 +145,7 @@ def quotes(watch: Watch, request: Request):
         raise HTTPException(503,"Quotes unavailable · check Dhan access") from None
 
 
+# Market Watch quick EMA scan. Stock Scanner uses /scanner/run.
 @router.post("/scan")
 def scan(watch: Watch, request: Request):
     """Evaluate the latest completed 5-minute EMA crossover for each symbol."""

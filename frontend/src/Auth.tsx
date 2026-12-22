@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Row } from './services/api'
 import { useDesk } from './hooks/useDesk'
 import { Metrics, money } from './components'
+import { DeskControls, unavailableControls, validControls } from './controls'
 import AppRoutes from './routes/AppRoutes'
 import { Navigate, Route, Routes, NavLink } from 'react-router-dom'
 
@@ -46,7 +47,8 @@ export default function AuthRoot() {
   useEffect(()=>{
     if (!user) return
     const check = () => api('auth/me').then(next=>{
-      if (next.id !== user.id) location.reload()
+      if (next.id !== user.id || next.role !== user.role) location.reload()
+      else if (JSON.stringify(next.controls)!==JSON.stringify(user.controls)) set(next)
     }).catch(()=>{})
     const timer = setInterval(check,30000)
     window.addEventListener('focus',check)
@@ -65,11 +67,46 @@ export default function AuthRoot() {
       {field('password','Password','password','','current-password')}</Form>
     <small>Access is managed by your workspace owner.</small>
   </section></div>
-  return <Auth.Provider value={user}>{user.role==='VIEWER'?<Viewer/>:<AppRoutes/>}</Auth.Provider>
+  const controls = validControls(user.controls) ? user.controls : null
+  // Signed-out users see Login. Viewers get the restricted dashboard and profile routes.
+  return <Auth.Provider value={{...user,controls,updateControls:(next:Row)=>set(current=>current && {...current,controls:next})}}>
+    {user.role==='VIEWER' ? <Viewer/> :
+      <DeskControls.Provider value={controls ?? unavailableControls}><AppRoutes/></DeskControls.Provider>}
+  </Auth.Provider>
 }
 
 export function Logout() {
   return <button onClick={async()=>{await api('auth/logout'); location.hash='/login'; location.reload()}}>Sign out</button>
+}
+
+export function TradingControls() {
+  const {controls,updateControls}=useAuth()
+  const [busy,wait]=useState(false)
+  const [message,set]=useState('')
+  async function toggle(key:string) {
+    wait(true)
+    try {
+      updateControls(await api('auth/controls',{field:key,enabled:!controls[key]}))
+      set('Saved')
+    } catch (error) { set((error as Error).message) }
+    finally { wait(false) }
+  }
+  if (!controls) return <p>Controls unavailable</p>
+  return <section className="preferences">
+    <b>Paper trading controls</b>
+    <p>Changes save immediately. Turning off trading blocks all paper fills, including protective and emergency exits. Existing automation can resume when enabled.</p>
+    {[
+      ['trading','Trading','Master switch for manual and automated paper trades.'],
+      ['ai_analysis','AI analysis','Scanner forwarding and manual or scheduled Guardian reports.'],
+      ['buying','Stock buying','Long entries and purchases to close short positions.'],
+      ['selling','Stock selling','Short entries and sales to close long positions.']
+    ].map(([key,title,hint])=><div className="preference" key={key}>
+      <div><b>{title}</b><p>{hint}</p></div>
+      <button role="switch" aria-label={title} aria-checked={controls[key]} disabled={busy}
+        onClick={()=>toggle(key)}>{controls[key]?'On':'Off'}</button>
+    </div>)}
+    <span role="status">{busy?'Saving…':message}</span>
+  </section>
 }
 
 export function Profile() {
@@ -101,6 +138,7 @@ function Viewer() {
   return <div className="shell"><aside><b>Trade<span>X</span></b><nav>
     <NavLink to="/">Dashboard</NavLink><NavLink to="/profile">Profile</NavLink></nav><Logout/></aside>
     <main><h1>View only</h1><Routes>
+      {/* / opens the assigned balance dashboard. /profile opens account settings. Unknown paths return home. */}
       <Route path="/" element={user.dashboard_id?<ViewerDashboard/>:<p>No dashboard assigned.</p>}/>
       <Route path="/profile" element={<Profile/>}/><Route path="*" element={<Navigate to="/" replace/>}/>
     </Routes></main></div>

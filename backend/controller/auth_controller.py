@@ -1,12 +1,14 @@
 import os
 import time
 from threading import Lock
+from typing import Literal
 from uuid import uuid4
 import jwt
 from sqlalchemy import select, delete, or_
 from fastapi import Request, Response, HTTPException
 from config.settings import secure, cookie
-from models.accounts import Session, User
+from pydantic import BaseModel, StrictBool, ConfigDict
+from models.accounts import Session, User, CONTROL_FIELDS
 from schemas.accounts import Login, Change
 from app.shared.security import hash_password, password_matches
 
@@ -56,8 +58,30 @@ def login(body: Login, request: Request, response: Response):
     return public(fresh)
 
 
+class Controls(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    field: Literal["trading","ai_analysis","buying","selling"]
+    enabled: StrictBool
+
+
 def me(request: Request):
-    return public(request.state.user)
+    user = request.state.user
+    return {**public(user), "controls": {key: getattr(user,key) for key in CONTROL_FIELDS}}
+
+
+async def controls(body: Controls, request: Request):
+    desks = request.app.state.desks
+    uid = request.state.user.id
+    async with desks.lock:
+        with request.app.state.db.begin() as db:
+            user = db.get(User, uid, with_for_update=True)
+            if not user or not user.active or user.role not in ("OWNER", "TRADER"):
+                raise HTTPException(403)
+            setattr(user, body.field, body.enabled)
+            values = {key: getattr(user,key) for key in CONTROL_FIELDS}
+        if uid in desks.items:
+            desks.items[uid].paper.controls = values
+    return values
 
 
 def logout(request: Request, response: Response):
