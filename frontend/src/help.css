@@ -1,0 +1,24 @@
+.shell nav .guideNav {display:block;text-align:left;padding:8px 10px;background:transparent;color:#71ddc6;white-space:nowrap}
+button.guideIcon,.shell .walletGrid button.guideIcon {display:inline-grid;place-items:center;width:25px;height:25px;padding:0;margin:0 0 0 10px;border:1px solid #37796e;border-radius:50%;background:#102c30;color:#79ead2;font:600 15px/1 system-ui;vertical-align:middle}
+button.guideIcon:hover,.shell nav .guideNav:hover {background:#20453f}
+.guideDrawer {position:fixed;inset:0 0 0 auto;margin:0;width:min(465px,100vw);height:100dvh;max-height:none;max-width:none;padding:0;background:#101b29;color:#c1cee0;border-left:1px solid #334458;overflow:auto;overscroll-behavior:contain;font:14px/1.6 "Segoe UI",sans-serif;text-align:left;overflow-wrap:anywhere}
+.guideDrawer::backdrop {background:#020710a6}
+.guideTop {position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:#142234;color:#eff5ff;border-bottom:1px solid #304055;font-size:16px}
+.guideBody {padding:20px}
+.guideBody select {width:100%;margin-bottom:14px}
+.guideBody small,.guideNext,.guideBody .guideBack {color:#71ddc6}
+.guideBody small {display:block;text-transform:uppercase;letter-spacing:1.5px}
+.guideBody .guideBack {background:none;padding:0;margin-bottom:14px}
+.guideBody p {margin:6px 0 14px}
+.guideSafety {color:#ffd291;font-size:13px}
+.guideFlow {display:flex;align-items:center;gap:20px;margin:20px 0}
+.guideFlow li {flex:1;text-align:center;background:#18283c;border-radius:8px;padding:9px 4px;font-size:12px}
+.guideFlow li:nth-child(2) {background:#143b38;color:#85ebd4}
+.guideFlow li+li:before {content:'→';float:left;margin-left:-21px;color:#71ddc6}
+.guideBody details {border-top:1px solid #2b3b50}
+.guideBody summary {padding:12px 0;color:#eef6ff;font-weight:600;cursor:pointer}
+.guideBody details ol {list-style:decimal;padding-left:22px}
+.guideBody details li {padding:0 0 10px 4px}
+.guideBody details li::marker {color:#71ddc6}
+.guideBody .guideNext {padding-top:12px;border-top:1px solid #2b3b50}
+@media(max-width:760px){.shell nav .guideNav {display:inline-block;flex-shrink:0}}

@@ -31,7 +31,7 @@ export function Library({compare=false}:{compare?:boolean}){
    e.preventDefault()
    toggle.mutate({name,enabled:flags.data?.[name]!==false,atr:Number(new FormData(e.currentTarget).get('atr'))})
  }}>
- <label>Stop × ATR <input className="w-20" type="number" min=".5" max="4" step=".1" name="atr" required defaultValue={flags.data?.atr?.[name]??1}/></label>
+ <label>Stop × ATR <input className="w-20" type="number" min=".5" max="4" step=".1" title="Multiply average true range by this value to set automated stop distance." name="atr" required defaultValue={flags.data?.atr?.[name]??1}/></label>
  <button disabled={toggle.isPending||!flags.data}>Save risk</button></form>
  <button onClick={()=>open('/strategies-and-signals',{rule:name})}>Evaluate</button> <button onClick={()=>open('/backtesting',{rule:name})}>Backtest</button></section>)}</div>}</>
 }

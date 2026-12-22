@@ -55,14 +55,14 @@ function Configure({desk:d}:{desk:Desk}){
  <div className="controls">{toggle('momentum','Momentum')}{toggle('unusual','Unusual volume')}
  {q.momentum&&<>{toggle('aboveVwap','Above VWAP')}{toggle('bullish','EMA 9 > 21')}{toggle('strongSector','Strong sector when available')}</>}</div>
  <div className="fields">{Object.entries(ranges).map(([key,title])=><label key={key}>{title}
- <input type="number" step="any" placeholder="Unlimited" value={q[key]??''} onChange={e=>update({[key]:e.target.value===''?null:+e.target.value})}/></label>)}</div>
+ <input type="number" step="any" title={key==="minVolume"?"Relative volume is a multiple of baseline volume.":key==="minScore"?"Exclude scores below this threshold.":key==="limit"?"Maximum number of ranked matches.":title} placeholder="Unlimited" value={q[key]??''} onChange={e=>update({[key]:e.target.value===''?null:+e.target.value})}/></label>)}</div>
  <details><summary>Ranking weights · total must equal 100</summary>
  <div className="fields">{Object.keys(q.weights).map(k=><label key={k}>{k}<input type="number" min="0" max="100" value={q.weights[k]}
  onChange={e=>update({weights:{...q.weights,[k]:+e.target.value}})}/></label>)}</div>
  <p>Score measures profile fit. Volume reaches full points at 3×, momentum at +3%, EMA spread at one ATR and turnover at ₹10 crore. Breakout requires a close above prior high and resistance. Sector and relative performance cap at +2 percentage points. Missing comparisons score zero.</p></details>
  <div className="controls">
  <label className="check"><input type="checkbox" disabled={!ai_analysis} checked={ai_analysis&&q.forward>0} onChange={e=>update({forward:e.target.checked?1:0})}/> Auto-forward top matches</label>
- {ai_analysis&&q.forward>0&&<input aria-label="Forward count" type="number" min={1} max={q.limit} value={q.forward} onChange={e=>update({forward:+e.target.value})}/>}
+ {ai_analysis&&q.forward>0&&<input title="Send this many top matches for local research, without placing orders." aria-label="Forward count" type="number" min={1} max={q.limit} value={q.forward} onChange={e=>update({forward:+e.target.value})}/>}
  <input placeholder="Profile name" value={name} onChange={e=>rename(e.target.value)}/>
  <button disabled={!name.trim()||d.pending} onClick={()=>d.save(name.trim(),q)}>Save profile</button>
  <button onClick={()=>{set(d.defaults);rename('')}}>Reset filters</button></div>

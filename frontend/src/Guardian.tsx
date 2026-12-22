@@ -27,7 +27,7 @@ function Controls({r,send,busy}:{r:Row,send:Send,busy:boolean}){
  <b>Loss approval required · {a.reason}</b>
  <p>Paper sale of {a.quantity} × {r.symbol} at {money(a.limit)} limit. Estimated fees {money(a.fees)} · net {money(a.net)}. Approval expires two minutes after {a.created}. Reject to clear an expired request.</p>
  <div className="controls">
- <button disabled={busy||!canSell||!!r.blocked} onClick={()=>command({action:'approve',approval:a.id})}>Approve loss exit</button>
+ <button title="Approve only the displayed simulated sale terms. Dhan remains unchanged." disabled={busy||!canSell||!!r.blocked} onClick={()=>command({action:'approve',approval:a.id})}>Approve loss exit</button>
  <button disabled={busy} onClick={()=>command({action:'reject',approval:a.id})}>Reject loss exit</button>
  </div></div>
  return <>
@@ -43,7 +43,7 @@ function Controls({r,send,busy}:{r:Row,send:Send,busy:boolean}){
  <label>Purchase reason <input className="w-full" name="reason" defaultValue={q.reason} maxLength={1000} placeholder={r.reason||'Add your original thesis'}/></label>
  <div className="controls mt-3">
  {Object.entries({target:'Target ₹',percent:'Profit %',cutoff:'Cutoff ₹',trail:'Trail %',quantity:'Shares',interval:'Analysis interval (min)'}).map(([key,title])=>
- <label key={key}>{title} <input name={key} className="w-24" type="number" defaultValue={q[key]??''}
+ <label key={key}>{title} <input title={key==='trail'?'Percentage below the highest observed price.':key==='cutoff'?'Downside exit threshold in rupees.':key==='interval'?'Minutes between automatic analysis checks.':title} name={key} className="w-24" type="number" defaultValue={q[key]??''}
  min={key==='interval'?0:key==='quantity'?1:key==='target'?0.05:0.01} step={key==='interval'||key==='quantity'?1:key==='target'?0.05:0.01}
  placeholder={key==='quantity'?'All':''}/></label>)}
  <label><input type="checkbox" name="auto" defaultChecked={q.auto}/> Enable auto exit</label>

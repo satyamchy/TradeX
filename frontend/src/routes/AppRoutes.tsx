@@ -1,3 +1,4 @@
+import {HelpButton,HelpProvider} from '../Help'
 import {useAuth,Users,Profile,BrokerSettings,Logout,TradingControls} from '../Auth'
 import {Workflow} from '../Workflow'
 import {Guardian} from '../Guardian'
@@ -64,13 +65,13 @@ export default function AppRoutes(){
  if(!active)return <Navigate to={url('/')} replace/>
  const tabs=groups[active]
  const disabled=Object.entries(user.controls??{}).filter(([,v])=>!v).map(([k])=>k.replace('_',' '))
- return <Stock.Provider value={{stock,open}}><div className={mini?'shell mini':'shell'}>
+ return <HelpProvider current={pathname} groups={groups}><Stock.Provider value={{stock,open}}><div className={mini?'shell mini':'shell'}>
  <aside><button onClick={()=>toggle(!mini)} aria-label="Toggle navigation">☰</button> {!mini&&<b>Trade<span>X</span></b>}
- <nav>{Object.entries(groups).map(([group,items],i)=><Link className={group===active?'active':''} key={group} title={group} aria-label={group} to={url(Object.keys(items)[0])}>{mini?['DB','DI','SW','ST','TR','PF','OF','AC','SE'][i]:group}</Link>)}</nav><Logout/></aside>
+ <nav>{Object.entries(groups).map(([group,items],i)=><Link className={group===active?'active':''} key={group} title={group} aria-label={group} to={url(Object.keys(items)[0])}>{mini?['DB','DI','SW','ST','TR','PF','OF','AC','SE'][i]:group}</Link>)}<HelpButton nav mini={mini}/></nav><Logout/></aside>
  <div className="min-w-0"><header><strong title="Dhan is read-only. All orders here are simulated.">PAPER</strong><Search/><Inbox/><Link to={url('/stock')}>{symbol} ↗</Link>
  <span className="ml-auto">{online?'● Streaming':'Reconnecting…'}</span>NSE · {d.session?'Open':'Closed'} · Dhan {a.status}
  <Link to={url('/profile')}>{user.username}</Link></header>
- <main key={url(pathname)}><h1>{active}</h1>
+ <main key={url(pathname)}><h1>{active}<HelpButton label={tabs[pathname][0]}/></h1>
  {Object.keys(tabs).length>1&&<div className="subpages">{Object.entries(tabs).map(([path,[name]])=><Link key={path} className={pathname===path?'active':''} to={url(path)}>{name}</Link>)}</div>}
  {isError&&<div className="notice">Connection lost · balances may be stale</div>}
  {!user.controls&&<div role="alert" className="notice">Controls unavailable. New entries and analysis are disabled here. Existing automation may still run.</div>}
@@ -78,8 +79,8 @@ export default function AppRoutes(){
  {disabled.length>0&&<div className="notice">Disabled in <Link to={url('/controls')}>Profile controls</Link> · {disabled.join(', ')}. Side restrictions also apply to exits.</div>}
  {Object.entries<Row>(d.wallets).map(([name,s])=>s.pendingEntry&&<div className="notice" key={name}><Link to={url('/automation',{symbol:s.symbol,trace:s.pendingEntry.trace})}>{name} · {s.symbol} entry approval required →</Link></div>)}
  {approvals.map((r:Row)=><div className="notice" key={r.id}><Link to={url('/approvals',{symbol:r.symbol,trace:r.id})}>{r.symbol} · review loss exit →</Link></div>)}
- {['Stock Workspace','Strategies','Trading'].includes(active)&&<section className="controls stockContext"><strong>{symbol}</strong>{symbol==='DEMO'?'Replay · Synthetic':<>NSE <select aria-label="Data source" value={source} onChange={e=>open(pathname,{source:e.target.value,minutes:[5,15].includes(minutes)?minutes:5})}><option>Dhan</option><option>Yahoo</option></select></>}
- <select aria-label="Timeframe" value={minutes} onChange={e=>open(pathname,{minutes:+e.target.value})}>{(source==="Yahoo"?[5,15]:[1,5,15,30]).map(m=><option key={m} value={m}>{m} min</option>)}</select>
+ {['Stock Workspace','Strategies','Trading'].includes(active)&&<section className="controls stockContext"><strong>{symbol}</strong>{symbol==='DEMO'?'Replay · Synthetic':<>NSE <select title="Yahoo is research only. NSE paper fills use Dhan." aria-label="Data source" value={source} onChange={e=>open(pathname,{source:e.target.value,minutes:[5,15].includes(minutes)?minutes:5})}><option>Dhan</option><option>Yahoo</option></select></>}
+ <select title="Minutes per chart candle. Automation uses five-minute bars." aria-label="Timeframe" value={minutes} onChange={e=>open(pathname,{minutes:+e.target.value})}>{(source==="Yahoo"?[5,15]:[1,5,15,30]).map(m=><option key={m} value={m}>{m} min</option>)}</select>
  <div className="controls stockSteps"><Journey symbol={symbol} trace={stock.trace||stock.scan||journey}/><Link to={url('/scanner')}>Discover</Link> → <Link to={url('/stock')}>Research</Link> → <Link to={url('/trading')}>Trade</Link> → <Link to={url('/positions')}>Monitor</Link></div></section>}
- {tabs[pathname][1]}</main></div></div></Stock.Provider>
+ {tabs[pathname][1]}</main></div></div></Stock.Provider></HelpProvider>
 }

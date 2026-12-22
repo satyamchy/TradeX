@@ -50,7 +50,7 @@ function Controls({ wallet, s, symbol,tab,journey }: { journey?:string,tab:strin
               mutate({action:'policy',...current,expectedSymbol:s.symbol})
             }}>
               <select name="strategy" aria-label="Automation strategy" disabled={s.mode==="Running"||!!s.position||isPending} value={current.strategy} onChange={e=>setPolicy({...current,strategy:e.target.value})}>{Object.keys(rules.data||{[s.strategy||'EMA']:''}).map(name=><option key={name}>{name}</option>)}</select>
-              <label><input type="checkbox" name="approval" disabled={s.mode==="Running"||!!s.position||isPending} checked={current.requireApproval} onChange={e=>setPolicy({...current,requireApproval:e.target.checked})}/> Require approval before each entry</label>
+              <label><input type="checkbox" title="When unchecked, eligible signals can fill without confirmation." name="approval" disabled={s.mode==="Running"||!!s.position||isPending} checked={current.requireApproval} onChange={e=>setPolicy({...current,requireApproval:e.target.checked})}/> Require approval before each entry</label>
               <button disabled={!unsaved||isPending||s.mode==='Running'||!!s.position}>Save automation policy</button>
             </form>}
             {unsaved&&<div className="notice">Save the new policy before starting. {current.requireApproval?'Each entry waits for confirmation.':'Eligible signals will fill automatically in this paper wallet.'} <button onClick={()=>setPolicy(null)}>Discard changes</button></div>}
@@ -67,7 +67,7 @@ function Controls({ wallet, s, symbol,tab,journey }: { journey?:string,tab:strin
             {s.position ? <><Table rows={[{symbol:s.symbol,...s.position}]} /><button disabled={isPending || !(s.position.side==='BUY'?canSell:canBuy)} onClick={() => mutate({ action: 'exit' })}>Exit paper position</button></> :
                 tab==='/trading'&&<><h3>Manual market order · simulated at latest completed close</h3>
                     <div className="controls"><label>Shares <input type="number" min={1} value={quantity} onChange={e => {review(null);setQty(+e.target.value)}} /></label>
-                        <label>Stop distance ₹ <input type="number" step=".05" min=".05" value={distance} onChange={e => {review(null);setDistance(+e.target.value)}} /></label>
+                        <label>Stop distance ₹ <input type="number" title="Estimated risk equals shares times this distance in rupees." step=".05" min=".05" value={distance} onChange={e => {review(null);setDistance(+e.target.value)}} /></label>
                         {['BUY', 'SELL'].map(action => <button disabled={isPending || mismatch || quantity<1 || !Number.isInteger(quantity) || distance<=0 || !(action==='BUY'?canBuy:canSell)} key={action} onClick={() => review({action,quantity,distance,journey,expectedSymbol:s.symbol,key:crypto.randomUUID()})}>{action==='BUY'?'BUY':'SELL'}</button>)}</div>
                     {draft&&<div className="notice">Review {draft.action==='SELL'?'open short':'open long'} · {wallet} · {draft.expectedSymbol} × {draft.quantity} · risk {money(draft.quantity*draft.distance)} · fills at latest eligible close
                     <button disabled={isPending||draft.expectedSymbol!==s.symbol||!(draft.action==='BUY'?canBuy:canSell)} onClick={()=>{mutate(draft);review(null)}}>Confirm paper order</button>

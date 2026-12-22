@@ -1,3 +1,4 @@
+import { HelpButton, HelpProvider } from './Help'
 import { createContext, useContext, useEffect, useState, type ReactNode, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Row } from './services/api'
@@ -5,7 +6,7 @@ import { useDesk } from './hooks/useDesk'
 import { Metrics, money } from './components'
 import { DeskControls, unavailableControls, validControls } from './controls'
 import AppRoutes from './routes/AppRoutes'
-import { Navigate, Route, Routes, NavLink } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, NavLink } from 'react-router-dom'
 
 const Auth = createContext<Row>({})
 export const useAuth = () => useContext(Auth)
@@ -56,7 +57,7 @@ export default function AuthRoot() {
   },[user])
   if (user===undefined) return <main>Opening TradeX...</main>
   if (!user) return <div className="auth-screen"><section>
-    <h1>Trade<span>X</span></h1><p>Private trading workspace</p>
+    <HelpProvider current="/login" groups={{Account:{'/login':['Sign in',null]}}}><h1>Trade<span>X</span><HelpButton label="Sign in"/></h1></HelpProvider><p>Private trading workspace</p>
     <Form label="Sign in" submit={async data=>{
       await api('auth/login',data)
       const current=await api('auth/me')
@@ -135,13 +136,14 @@ function ViewerDashboard() {
 
 function Viewer() {
   const user=useAuth()
-  return <div className="shell"><aside><b>Trade<span>X</span></b><nav>
-    <NavLink to="/">Dashboard</NavLink><NavLink to="/profile">Profile</NavLink></nav><Logout/></aside>
-    <main><h1>View only</h1><Routes>
+  const current=useLocation().pathname==='/profile'?'/profile':'/viewer'
+  return <HelpProvider current={current} groups={{Viewer:{'/viewer':['Dashboard',null],'/profile':['Profile',null]}}}><div className="shell"><aside><b>Trade<span>X</span></b><nav>
+    <NavLink to="/">Dashboard</NavLink><NavLink to="/profile">Profile</NavLink><HelpButton nav/></nav><Logout/></aside>
+    <main><h1>View only<HelpButton/></h1><Routes>
       {/* / opens the assigned balance dashboard. /profile opens account settings. Unknown paths return home. */}
       <Route path="/" element={user.dashboard_id?<ViewerDashboard/>:<p>No dashboard assigned.</p>}/>
       <Route path="/profile" element={<Profile/>}/><Route path="*" element={<Navigate to="/" replace/>}/>
-    </Routes></main></div>
+    </Routes></main></div></HelpProvider>
 }
 
 export function Users() {

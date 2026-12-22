@@ -28,7 +28,7 @@ export function Study({ test = false,symbol="DEMO",minutes=5,rule="EMA",source,j
                     <label>Slow <input name="slow" type="number" defaultValue={21} min={3} max={100} required /></label></span>
                 {test && <><label>From <input type="date" name="start" /></label><label>Through <input type="date" name="end" /></label>
                     <label>Capital ₹ <input name="capital" defaultValue="100000" size={9} /></label>
-                    <label>Round trip ₹ <input name="cost" defaultValue="1" size={6} /></label></>}
+                    <label>Round trip ₹ <input title="Simulated cost in rupees for one completed entry and exit." name="cost" defaultValue="1" size={6} /></label></>}
                 <button disabled={isPending}>{isPending ? 'Running…' : test ? 'Run backtest' : 'Evaluate signals'}</button>
             </form>DEMO uses synthetic candles. NSE research uses {source||'Dhan'} history. Range limit 30 days.
         </section>

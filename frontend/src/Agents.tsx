@@ -1,3 +1,4 @@
+import {HelpButton} from './Help'
 import {Table} from './components'
 import {useState,useContext} from 'react'
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query'
@@ -6,6 +7,11 @@ import {useControls} from './controls'
 import {Stock} from './Stock'
 import {Journey,useEvents} from './Timeline'
 
+const providerHints:Record<string,string>={
+ timeout:'Maximum wait for a provider response in seconds.', retries:'Extra connection attempts after a failure.',
+ tokens:'Maximum generated output length, measured in model tokens.', rate:'Used for estimates only. Enter USD per million tokens.',
+ budget:'Estimated per-request limit in USD. Zero disables the check.'
+}
 function useProviders(){
  return useQuery({queryKey:['providers'],queryFn:()=>api('providers'),retry:false})
 }
@@ -31,7 +37,7 @@ export function Providers(){
  {provider!=='Ollama'&&<><label>API key<input type="password" name="key" autoComplete="new-password" placeholder={cfg.configured?'Saved · blank keeps current key':'Enter key'}/></label>
  <label><input type="checkbox" name="clear"/> Delete saved key</label></>}
  {Object.entries({timeout:['Timeout in seconds',30],retries:['Connection retries',0],tokens:['Output token limit',512],rate:['Estimated USD per million tokens',0],budget:['Estimated USD cap per request · 0 disables',0]}).map(([name,[label,value]])=>
- <label key={name}>{label}<input type="number" step="any" min="0" required name={name} defaultValue={cfg[name]??value}/></label>)}
+ <label key={name}>{label}<input type="number" step="any" min="0" required title={providerHints[name]} name={name} defaultValue={cfg[name]??value}/></label>)}
  <button disabled={save.isPending}>Save as default</button>
  <p role="status">{save.error?.message||(save.isSuccess?'Saved':'')}</p></form></section>
  <Research kind="test"/></>
@@ -84,7 +90,7 @@ export function Agents({desk}:{desk:Row}){
   const model=['ai','review'].includes(channel)
   const paused=flags.data?.[channel]===false
   const state=paused?'Paused':model?(!ai_analysis?'Disabled':providers.data?.profiles?.[providers.data.default]?.configured?'Enabled':'Unconfigured'):channel==='discovery'?(schedule.data?.enabled?'Scheduled':'Manual'):'Enabled'
-  return <section key={name}><strong>{name}</strong><h3>{description}</h3>
+  return <section key={name}><strong>{name}</strong><HelpButton path={path} label={name}/><h3>{description}</h3>
   <p>{state} · {live?'Running':latest?.status==='FAILED'?'Last run failed':latest?.status==='RUNNING'?'Last recorded start':'On demand / monitoring'}</p>
   <p>Last event · {latest?.at||'Unavailable'}</p>
   {channel==='discovery'&&<p>Next · {schedule.data?.next||'Unscheduled'}</p>}
