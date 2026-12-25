@@ -1,5 +1,7 @@
 # TradeX contributor instructions
 
+Before modifying any module, read the relevant `.codex/` documentation: `ARCHITECTURE.md` for boundaries, `MODULES.md` for ownership, `DATABASE.md` for persistence, `API.md` for endpoints, and `TRADING_FLOW.md` for execution and safeguards. Read `.codex/DHAN_API.md` before changing broker, authentication, stock selection, historical, market-data or trading code. Update the affected documentation after architectural changes.
+
 Read [the Dhan API reference](.codex/DHAN_API.md) **before modifying any broker, authentication, stock selection, historical data, market data or trading functionality**. This applies across the repository, including UI, workers, configuration, adapters and tests.
 
 - Check the relevant implementation and the current official contract. The reference distinguishes existing code from proposed behavior and broker capabilities.
