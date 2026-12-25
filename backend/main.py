@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 if __name__ != "__main__":
-    from app.desk.main import app
+    from app.desk.main import app as app
 
 
 def _check_runtime() -> None:

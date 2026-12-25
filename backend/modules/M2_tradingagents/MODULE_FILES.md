@@ -64,3 +64,5 @@ caller (Module 1 / manual / API / CLI)
 | `test_real_graph_extras.py` | Real graph: knowledge reaches every agent prompt; Dhan candles feed stock data + indicators; Dhan outage fallback. |
 | `test_router.py` | The FastAPI routes. |
 | `test_module_files_doc.py` | Fails if a file in this module is missing from this document. |
+
+- `data_observer.py` records provider usage by wrapping data adapters once.

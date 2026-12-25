@@ -1,5 +1,5 @@
 ﻿"""No provider network, model calls or broker writes."""
-from datetime import datetime,date,timedelta
+from datetime import datetime,timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -142,6 +142,18 @@ class ScannerTests(TestCase):
         self.assertEqual(data["scan"]["status"],"FAILED")
         self.assertEqual(data["scan"]["retries"],1)
         self.assertNotIn("price",data["rows"][0])
+
+    def test_trend_and_breakout_screens(self):
+        r,_=describe(candles(),5,NOW)
+        r.update(symbol="AAA",sector=None,ema50=201,ema200=200,breakout=False)
+        profile=Profile(momentum=False,longTrend=True,breakout=True)
+        self.assertEqual(rank([r],profile,{})[0]["scanners"],["EMA 50 > 200"])
+        r["ema200"]=None
+        self.assertFalse(rank([r],profile,{})[0]["selected"])
+        r["breakout"]=True
+        self.assertEqual(rank([r],profile,{})[0]["scanners"],["Breakout"])
+        r["relativeVolume"]=profile.minVolume
+        self.assertFalse(rank([r],profile,{})[0]["selected"])
 
     def test_momentum_gates_and_weights(self):
         r,_=describe(candles(),5,NOW)

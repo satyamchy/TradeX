@@ -1,4 +1,4 @@
-from modules.M6_activity.workspace import timeline, outcomes
+from modules.M6_activity.workspace import timeline as timeline, outcomes as outcomes
 from models import trading as t
 
 

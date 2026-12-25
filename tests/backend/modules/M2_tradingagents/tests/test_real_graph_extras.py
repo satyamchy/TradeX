@@ -15,7 +15,9 @@ from tradingagents.dataflows import router
 from tradingagents.dataflows.vendors.yahoo import market as yahoo_market
 
 from .dhan_fakes import FAKE_TOKEN, FakeSession
-from .test_real_graph_offline import TRADE_DATE, offline  # noqa: F401  (fixture re-used)
+from .test_real_graph_offline import TRADE_DATE, offline as offline_fixture
+
+offline = offline_fixture
 
 KNOWLEDGE = 'Rule: skip any stock with {"asm_stage": 4}. Also {curly} and {0} braces must survive.'
 

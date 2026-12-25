@@ -1,7 +1,7 @@
 """Production adapters for existing market, account, position and broker services.
 
 Adapters are inert at import time. The FastAPI composition root injects the
-per-user TradingGateway; this module never constructs a Dhan SDK client.
+per-user gateway; this module never constructs a Dhan SDK client.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ class CandleSeries(Contract):
     candles: list[Candle]
 
 
-class TradingGatewayMarketDataProvider:
+class GatewayMarketDataProvider:
     """Use existing Dhan quote/candle functions without changing their source."""
 
     def __init__(self, gateway: GatewayProvider, *, candles_fetcher=None, clock=None):
@@ -135,7 +135,7 @@ def risk_configuration(config: Settings = settings) -> dict[str, Decimal | int]:
     }
 
 
-class TradingGatewayAccountRiskProvider:
+class GatewayAccountRiskProvider:
     """Build provider-neutral capital, exposure, daily-loss and limit snapshots."""
 
     def __init__(

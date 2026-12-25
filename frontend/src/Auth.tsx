@@ -77,7 +77,7 @@ export default function AuthRoot() {
 }
 
 export function Logout() {
-  return <button onClick={async()=>{await api('auth/logout'); location.hash='/login'; location.reload()}}>Sign out</button>
+  return <button onClick={async()=>{await api('auth/logout',{}); location.hash='/login'; location.reload()}}>Sign out</button>
 }
 
 export function TradingControls() {

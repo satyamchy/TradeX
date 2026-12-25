@@ -30,14 +30,14 @@ class ResearchObserver(BaseCallbackHandler):
         with self.lock:
             self.pending[run_id] = (perf_counter(), kind, inputs)
 
-    def on_llm_start(self, serialized, prompts, *, run_id, metadata=None, **kwargs):
+    def on_llm_start(self, serialized, prompts, *, run_id, metadata=None, **kwargs):  # noqa: V107 - framework parameter
         meta = metadata or {}
         self._start(run_id, "llm_call", {"model": meta.get("ls_model_name"), "provider": meta.get("ls_provider")})
 
     def on_chat_model_start(self, serialized, messages, **kwargs):
         self.on_llm_start(serialized, None, **kwargs)
 
-    def on_tool_start(self, serialized, input_str, *, run_id, inputs=None, **kwargs):
+    def on_tool_start(self, serialized, input_str, *, run_id, inputs=None, **kwargs):  # noqa: V107 - framework parameter
         tool = (serialized or {}).get("name")
         data = {"tool": tool}
         if tool == "get_indicators" and isinstance(inputs, dict):

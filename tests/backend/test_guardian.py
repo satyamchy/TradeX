@@ -11,7 +11,6 @@ from uuid import uuid4
 from test_auth import authenticated, fixture_wallet
 from app.desk.main import app
 from app.desk.broker import DhanBroker
-from app.desk.paper import PaperBroker
 from app.desk.risk import sale_terms,validate_sale
 from app.trading.nse_session import now_ist
 from modules.M5_position_monitoring.agents.position_guardian import store,tools

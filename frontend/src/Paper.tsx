@@ -12,7 +12,7 @@ function usePaper(wallet: string) {
         onSuccess: () => client.invalidateQueries({ queryKey: ['desk'] })
     })
 }
-export function Summary({ s }: { s: Row }) {
+function Summary({ s }: { s: Row }) {
     return <><h3>{s.symbol === 'DEMO' ? 'Synthetic replay' : 'NSE paper'} · {s.symbol} · {s.mode}</h3>
         <Metrics values={{ 'Paper equity': money(+s.cash + Number(s.unrealized || 0)), 'Session realised': money(s.daily), 'Open P&L': money(s.unrealized) }} /></>
 }

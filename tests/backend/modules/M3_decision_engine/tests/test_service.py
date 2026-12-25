@@ -63,13 +63,15 @@ def test_risk_guards_fail_closed_without_intent(decision_context, make_service, 
     assert result.order_intent is None
 
 
-def test_market_and_analysis_staleness_fail_closed(decision_context, make_service):
+def test_market_staleness_fail_closed(decision_context, make_service):
     stale_market = decision_context["market"].model_copy(update={"captured_at": NOW - timedelta(minutes=1)})
     result = asyncio.run(make_service(market=stale_market).evaluate_entry(request(decision_context), owner_id=7))
     assert result.status is DecisionStatus.REJECTED
     assert "MARKET_DATA_STALE" in result.reason_codes
     assert result.order_intent is None
 
+
+def test_stale_analysis(decision_context, make_service):
     stale_analysis = decision_context["analysis"].model_copy(update={"completed_at": NOW - timedelta(hours=2)})
     result = asyncio.run(make_service(analysis=stale_analysis).evaluate_entry(request(decision_context), owner_id=7))
     assert "ANALYSIS_STALE" in result.reason_codes
@@ -91,7 +93,7 @@ def test_non_bullish_analysis_never_creates_entry_intent(decision_context, make_
     assert result.order_intent is None
 
 
-def test_position_pending_order_exposure_limit_and_missing_security_reject(decision_context, make_service):
+def test_duplicate_position_rejected(decision_context, make_service):
     existing = ConfirmedPosition(
         symbol="RELIANCE", security_id="2885", quantity=1,
         average_price=Decimal("100"), market_value=Decimal("100"),
@@ -101,10 +103,14 @@ def test_position_pending_order_exposure_limit_and_missing_security_reject(decis
     assert "DUPLICATE_POSITION" in result.reason_codes
     assert result.order_intent is None
 
+
+def test_pending_order(decision_context, make_service):
     pending = decision_context["account"].model_copy(update={"pending_symbols": ["RELIANCE"]})
     result = asyncio.run(make_service(account=pending).evaluate_entry(request(decision_context), owner_id=7))
     assert "PENDING_ORDER_EXISTS" in result.reason_codes
 
+
+def test_missing_security(decision_context, make_service):
     no_security = decision_context["candidate"].model_copy(update={
         "instrument": decision_context["candidate"].instrument.model_copy(update={"security_id": None})
     })
@@ -113,12 +119,14 @@ def test_position_pending_order_exposure_limit_and_missing_security_reject(decis
     assert result.order_intent is None
 
 
-def test_market_closed_position_capacity_and_exposure_caps_fail_closed(decision_context, make_service):
+def test_market_closed_fail_closed(decision_context, make_service):
     closed_market = decision_context["market"].model_copy(update={"market_open": False})
     result = asyncio.run(make_service(market=closed_market).evaluate_entry(request(decision_context), owner_id=7))
     assert "MARKET_CLOSED" in result.reason_codes
     assert result.order_intent is None
 
+
+def test_full_portfolio(decision_context, make_service):
     positions = [
         ConfirmedPosition(
             symbol=f"OTHER{index}", security_id=str(index + 1), quantity=1,
@@ -130,6 +138,8 @@ def test_market_closed_position_capacity_and_exposure_caps_fail_closed(decision_
     result = asyncio.run(make_service(account=full_portfolio).evaluate_entry(request(decision_context), owner_id=7))
     assert "MAX_POSITIONS_REACHED" in result.reason_codes
 
+
+def test_exposure_limit(decision_context, make_service):
     near_cap = decision_context["account"].model_copy(update={"total_exposure": Decimal("8000")})
     result = asyncio.run(make_service(account=near_cap).evaluate_entry(request(decision_context), owner_id=7))
     assert result.status is DecisionStatus.REJECTED
@@ -137,11 +147,13 @@ def test_market_closed_position_capacity_and_exposure_caps_fail_closed(decision_
     assert result.order_intent is None
 
 
-def test_position_size_obeys_available_funds_and_order_value(decision_context, make_service):
+def test_position_size_obeys_available_funds(decision_context, make_service):
     low_cash = decision_context["account"].model_copy(update={"available_funds": Decimal("500")})
     result = asyncio.run(make_service(account=low_cash).evaluate_entry(request(decision_context), owner_id=7))
     assert result.order_intent is not None and result.order_intent.quantity == 5
 
+
+def test_order_value_limit(decision_context, make_service):
     narrow_order = decision_context["policy"].model_copy(update={"max_order_value": Decimal("600")})
     result = asyncio.run(make_service(policy=narrow_order).evaluate_entry(request(decision_context), owner_id=7))
     assert result.order_intent is not None and result.order_intent.quantity == 6

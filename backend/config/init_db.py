@@ -2,7 +2,7 @@ import os
 from uuid import uuid4
 from sqlalchemy import select, inspect
 from config.database import connect
-from models import trading  # register desk tables
+from models import trading  # noqa: F401 - register desk tables
 from config.settings import validate
 from models.accounts import Base, User, CONTROL_FIELDS
 from schemas.accounts import Create

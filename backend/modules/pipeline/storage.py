@@ -10,12 +10,12 @@ from app.shared.database import Base
 
 
 def initialize_database(engine: Engine) -> None:
-    from modules.M2_tradingagents.jobs import models as jobs
-    from modules.M2_tradingagents.analysis import models as research
-    from modules.M3_decision_engine import models as decisions
-    from modules.M4_execution import models as executions
-    from modules.M5_position_monitoring import models as positions
-    from modules.M1_stock_selection import models as candidates
+    from modules.M2_tradingagents.jobs import models as jobs  # noqa: F401 - register ORM tables
+    from modules.M2_tradingagents.analysis import models as research  # noqa: F401 - register ORM tables
+    from modules.M3_decision_engine import models as decisions  # noqa: F401 - register ORM tables
+    from modules.M4_execution import models as executions  # noqa: F401 - register ORM tables
+    from modules.M5_position_monitoring import models as positions  # noqa: F401 - register ORM tables
+    from modules.M1_stock_selection import models as candidates  # noqa: F401 - register ORM tables
 
     # Importing the tables above registers the six schemas on the shared metadata.
     with engine.begin() as connection:

@@ -17,6 +17,20 @@ import {Timeline,Inbox,Journey} from '../Timeline'
 import {Home,Stock,Search,Overview,type Instrument} from '../Stock'
 import type {Row} from '../services/api'
 
+function BrokerAccess({account}:{account:Row}){
+ const books=['Orders','Positions','Holdings','Trades']
+ const unavailable=books.filter(key=>!Array.isArray(account[key]))
+ return <section aria-label="Dhan permissions">
+  <h3>Dhan access</h3>
+  {account.synced ? <>
+   <p>Verified reads &middot; {['Funds',...books.filter(key=>Array.isArray(account[key]))].join(', ')}</p>
+   {!!unavailable.length&&<p role="alert">Unavailable reads &middot; {unavailable.join(', ')}</p>}
+  </> : <p>Account reads unverified &middot; {account.status}</p>}
+  <p>Market Watch checks quotes and candles separately.</p>
+  <p>Token write permission is unverified. TradeX disables broker writes and only simulates orders.</p>
+ </section>
+}
+
 // Each group maps existing hash routes to the destination tab in its sidebar section.
 export default function AppRoutes(){
  const user=useAuth()
@@ -56,9 +70,9 @@ export default function AppRoutes(){
   Strategies:{'/strategies':['Strategy library',<Library/>],'/compare':['Compare & select',<Library compare/>]},
   Trading:{'/trading':['Manual',paper()],'/automation':['Automation',paper()],'/risk':['Risk limits',paper()]},
   Portfolio:{'/positions':['Positions',guardian('Positions')],'/holdings':['Holdings',guardian('Holdings')],'/approvals':['Exit approvals',approvals.length?['Positions','Holdings'].map(book=><div key={book}>{guardian(book,approvals)}</div>):<section>No pending exits</section>]},
-  'Orders & Funds':{'/orders':['Orders',<Table rows={a.Orders}/>],'/trades':['Trades',<Table rows={a.Trades}/>],'/funds':['Funds',<Metrics values={{'Available balance':money(a.available),'Used margin':money(a.used),'Last sync · IST':a.synced?.slice(11,19)??'—'}}/>],'/broker-sync':['Broker sync',<section>Dhan · read only · {a.status} · {a.synced||'No sync yet'} <Link to={url('/settings')}>Connection settings</Link></section>]},
+  'Orders & Funds':{'/orders':['Orders',<Table rows={a.Orders}/>],'/trades':['Trades',<Table rows={a.Trades}/>],'/funds':['Funds',<Metrics values={{'Available balance':money(a.available),'Used margin':money(a.used),'Last sync · IST':a.synced?.slice(11,19)??'—'}}/>],'/broker-sync':['Broker sync',<section>Dhan · read only · {a.status} · {a.synced||'No sync yet'} <Link to={url('/settings')}>Connection settings</Link> <BrokerAccess account={a}/></section>]},
   Activity:{'/timeline':['Timeline',<Timeline/>],'/agents':['Agents',<Agents desk={d}/>],'/outcomes':['Outcomes',<Outcomes/>],'/review':['AI feedback',<Research kind="review"/>],'/decisions':['Decisions',<Timeline filter="M3"/>],'/errors':['Errors',<Timeline filter="errors"/>],'/activity-and-analytics':['Performance & API calls',paper(true)]},
-  Settings:{'/profile':['Profile',<Profile/>],'/controls':['Controls',<TradingControls/>],'/settings':['Dhan connection',<BrokerSettings/>],'/providers':['AI providers',<Providers/>],'/notifications':['Notifications',<Preferences path="notifications"/>]}
+  Settings:{'/profile':['Profile',<Profile/>],'/controls':['Controls',<TradingControls/>],'/settings':['Dhan connection',<><BrokerSettings/><BrokerAccess account={a}/></>],'/providers':['AI providers',<Providers/>],'/notifications':['Notifications',<Preferences path="notifications"/>]}
  }
  if(user.role==='OWNER')groups.Settings['/user-management']=['User Management',<Users/>]
  const active=Object.keys(groups).find(g=>Object.hasOwn(groups[g],pathname))
@@ -74,7 +88,7 @@ export default function AppRoutes(){
  <main key={url(pathname)}><h1>{active}<HelpButton label={tabs[pathname][0]}/></h1>
  {Object.keys(tabs).length>1&&<div className="subpages">{Object.entries(tabs).map(([path,[name]])=><Link key={path} className={pathname===path?'active':''} to={url(path)}>{name}</Link>)}</div>}
  {isError&&<div className="notice">Connection lost · balances may be stale</div>}
- {!user.controls&&<div role="alert" className="notice">Controls unavailable. New entries and analysis are disabled here. Existing automation may still run.</div>}
+ {!user.controls&&<div role="alert" className="notice">Controls unavailable. Check that /api/v1/auth/me returns all four controls from the current TradeX backend. New entries and analysis are disabled here. Existing automation may still run.</div>}
  {user.controls&&(!user.controls.trading||!user.controls.selling||!user.controls.buying)&&active!=="Settings"&&<p className="loss">Blocked trade directions also block matching protective and emergency paper exits.</p>}
  {disabled.length>0&&<div className="notice">Disabled in <Link to={url('/controls')}>Profile controls</Link> · {disabled.join(', ')}. Side restrictions also apply to exits.</div>}
  {Object.entries<Row>(d.wallets).map(([name,s])=>s.pendingEntry&&<div className="notice" key={name}><Link to={url('/automation',{symbol:s.symbol,trace:s.pendingEntry.trace})}>{name} · {s.symbol} entry approval required →</Link></div>)}

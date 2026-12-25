@@ -41,7 +41,6 @@ from .schemas import (
     BatchAnalysisResponse,
     KnowledgeInfo,
     LLMInfo,
-    Research,
     failed_stub_fields,
     ist_today,
 )

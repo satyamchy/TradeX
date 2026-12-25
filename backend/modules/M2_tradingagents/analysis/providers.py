@@ -83,7 +83,7 @@ class TradingAgentsProvider:
     def _dependencies(self):
         if self._default_config is None:
             try:
-                import modules.M2_tradingagents  # Register the bundled TradingAgents source.
+                import modules.M2_tradingagents  # noqa: F401 - Register the bundled TradingAgents source.
                 from tradingagents.default_config import DEFAULT_CONFIG
                 import tradingagents
             except ImportError as exc:

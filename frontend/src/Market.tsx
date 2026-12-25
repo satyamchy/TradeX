@@ -24,6 +24,7 @@ export function Market() {
     save.mutate(list,{onSuccess:()=>{localStorage[watchKey]=JSON.stringify(list);choose(next)}})
   }
   return <>
+    <p>Dhan account reads and missing books are listed under Orders &amp; Funds, Broker sync. Token write access is unverified. Broker orders are disabled.</p>
     {(save.error||list.error)&&<p role="alert">{save.error?.message||list.error?.message}</p>}
     <form className="controls" onSubmit={e => {
       e.preventDefault()
@@ -41,7 +42,7 @@ export function Market() {
     {!!watch.length && <>
       <div className="controls"><button onClick={() => enable(!scan)}>{scan ? 'Stop' : 'Start'} EMA scan</button>5 min · scans every minute · up to 12 symbols</div>
       {scan && (signals.error ? signals.error.message : signals.data ? <Table rows={signals.data.rows} /> : 'Scanning…')}
-      {watch.some(s => s !== 'DEMO') && <><h3>Dhan quotes · polled every 6 seconds</h3>{quotes.error ? <p>{quotes.error.message}</p> : quotes.data ? <Table rows={quotes.data.rows} /> : 'Fetching…'}</>}
+      {watch.some(s => s !== 'DEMO') && <><h3>Dhan quotes · polled every 6 seconds</h3>{quotes.error ? <p role="alert">{quotes.error.message} <button disabled={quotes.isFetching} onClick={()=>quotes.refetch({cancelRefetch:false})}>Retry quotes</button></p> : quotes.data ? <Table rows={quotes.data.rows} /> : 'Fetching…'}</>}
     </>}
     {error ? <div className="notice">{error.message}</div> : !data ? 'Loading candles…' : <section><h3>{symbol} · {data.source} · completed candles</h3>
       <Chart bars={data.bars} lines={overlay.split(' ')} />

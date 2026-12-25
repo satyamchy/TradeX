@@ -1,5 +1,4 @@
 ﻿"""Advisory inference with a strict structured response and a transparent offline fallback."""
-import json
 from decimal import Decimal as D
 import httpx
 from app.desk.risk import sale_terms,tick

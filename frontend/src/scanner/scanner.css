@@ -1,5 +1,6 @@
 ﻿.scanner .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:14px}
 .scanner .fields label,.scanner label:not(.check){display:grid;gap:4px;font-size:13px}
+.scanner .fields small{display:block;color:#a8bbcf;line-height:1.4;margin-top:5px}
 .scanner .fields input{width:100%;min-width:0}
 .scanner .check,.scanner summary,.scanner input[type=checkbox]{cursor:pointer}
 .scanner input,.scanner progress{accent-color:#47d6ac}

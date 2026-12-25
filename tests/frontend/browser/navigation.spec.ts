@@ -28,7 +28,10 @@ for(const width of [1440,390]){
    }
   }
   expect(errors).toEqual([])
+  const logout=page.waitForResponse(r=>r.url().endsWith('/api/v1/auth/logout'))
   await page.locator('aside').getByText('Sign out').click()
+  expect((await logout).request().method()).toBe('POST')
+  expect((await logout).ok()).toBeTruthy()
   await expect(page.locator('[name=login]')).toBeVisible()
  })
 }
@@ -82,4 +85,27 @@ test('DEMO research, paper purchase, approved loss and activity',async({page,bas
  expect(Number(history.pnl)).toBeLessThan(0)
  const rows=(await get('timeline?symbol=DEMO&trace='+trace)).rows
  expect(rows.map((r:{module:string})=>r.module)).toEqual(expect.arrayContaining(['M2','M3','M4','M5']))
+})
+
+test('Discover API and scanner filters',async({page})=>{
+ const api=page.context().request
+ for(const path of ['auth/me','schedule','watchlist','scanner/strategies']){
+  const response=await api.get('/api/v1/'+path)
+  expect(response.ok()).toBeTruthy()
+  const data=await response.json()
+  if(path==='auth/me')expect(data.controls).toEqual({
+   trading:expect.any(Boolean),buying:expect.any(Boolean),selling:expect.any(Boolean),ai_analysis:expect.any(Boolean)
+  })
+  if(path==='scanner/strategies')expect(data.defaults).toMatchObject({longTrend:false,breakout:false})
+ }
+ await page.goto('/#/settings')
+ await expect(page.getByLabel('Dhan permissions')).toContainText('Token write permission is unverified')
+ await page.goto('/#/scanner')
+ await page.getByLabel('EMA 50 > 200',{exact:true}).check()
+ await page.getByLabel('Breakout',{exact:true}).check()
+ await page.getByLabel('Min RSI',{exact:true}).fill('55')
+ await page.getByText('Reset filters',{exact:true}).click()
+ await expect(page.getByLabel('Min RSI',{exact:true})).toHaveValue('50')
+ await expect(page.getByLabel('Breakout',{exact:true})).not.toBeChecked()
+ await expect(page.getByText(/Controls unavailable/)).toHaveCount(0)
 })

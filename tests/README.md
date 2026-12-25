@@ -24,9 +24,19 @@ Set $env:TRADEX_MAX_MS='5000' to change the per-request TestClient ceiling. It i
 
 Python runs on a temporary copy without project environment files, databases or runtime data. Child processes receive a restricted environment. Python socket connections are limited to loopback. Native networking libraries can bypass Python socket instrumentation. Keep provider fixtures offline and never configure actual credentials. The existing M2 fake graph, broker mocks and synthetic DEMO market are the primary test doubles. No tests should target the developer's running desk.
 
-## Cleanup review
+## Regression coverage and setup
 
-The logs are raw analyzer leads. These are the reviewed candidates. No removals were made.
+The browser suite checks desktop and mobile navigation, POST logout, scanner filter reset, the controls response, watchlist and schedule availability, and the DEMO journey. It does not exercise every possible combination of forms, credentials or broker entitlements. Component tests cover scanner pagination and a slow status request. API tests check control types, scanner defaults, snapshot contents, sanitized broker failures and other route contracts.
+
+M3 and M4 tests create fresh SQLite databases with the modular initializer. Independent risk cases use separate databases because an analysis and strategy version identify a persisted decision. Replaying the same decision still has its own test. Historical SQLite upgrades need the original Alembic scripts. Never stamp a legacy database as current to bypass a missing revision.
+
+## Cleanup audit
+
+Ruff checks imports and redefinitions. ASGI and controller exports are explicit, and model registration imports retain targeted annotations. Vulture annotations identify framework callback and header parameters. Knip runs on a temporary source copy with packages in the parent frontend directory. Its local config accounts for Vite and tsc provided by that parent and for coverage and ESLint invoked directly by the Python runner. The frontend build separately exercises tsc and Vite via npm run build.
+
+### Original review before cleanup
+
+The following historical findings document why some imports and callbacks must remain. Use the latest quality report for open findings.
 
 | Exact path | Reason and references | Risk and action |
 | --- | --- | --- |
@@ -45,7 +55,7 @@ The logs are raw analyzer leads. These are the reviewed candidates. No removals 
 The desk lifespan creates discovery, Guardian, monitoring and broker refresh tasks dynamically. Static call counts cannot establish that these jobs are unused. No directory was established safe for removal. Runtime data, migration assets and vendor code are outside the cleanup scope.
 
 
-### Remaining Ruff findings
+### Original Ruff findings
 
 Paths below are relative to the repository. Line numbers refer to the inspected version. Each row groups findings with the same dependencies and action.
 

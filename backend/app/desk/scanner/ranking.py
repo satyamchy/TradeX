@@ -56,6 +56,13 @@ def rank(rows,q,benchmark):
             checks["Momentum"] = momentum(r,q)
         if q.unusual:
             checks["Unusual volume"] = unusual(r,q)
+        if q.longTrend:
+            checks["EMA 50 > 200"] = {"EMA 50 above 200": (
+                r.get("ema50") is not None and r.get("ema200") is not None
+                and r["ema50"] > r["ema200"]
+            )}
+        if q.breakout:
+            checks["Breakout"] = {"Above resistance and previous high": r["breakout"]}
         triggers = [k for k,v in checks.items() if all(v.values()) and common["Relative volume"]]
         failures = [k for k,v in common.items() if not v]
         if not triggers:

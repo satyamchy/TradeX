@@ -1,0 +1,4 @@
+{
+  "ignoreDependencies": ["@vitest/coverage-v8", "eslint"],
+  "ignoreBinaries": ["vite", "tsc"]
+}

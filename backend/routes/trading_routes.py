@@ -2,7 +2,7 @@ from fastapi import APIRouter
 from app.desk.router import router as paper
 from app.desk.scanner.routes import router as scanner
 from modules.M5_position_monitoring.agents.position_guardian.routes import router as guardian
-from controller.trading_controller import snapshot
+from controller.trading_controller import snapshot as snapshot
 from routes.workspace_routes import router as workspace
 
 router = APIRouter()

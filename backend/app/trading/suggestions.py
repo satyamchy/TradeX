@@ -78,7 +78,7 @@ async def build_suggestion(
         "quantity": item["quantity"],
         "price": item["price"],
         "product": "INTRADAY",
-        "detail": f"Suggestion from the screener list. Not an order until you execute it.",
+        "detail": "Suggestion from the screener list. Not an order until you execute it.",
     }
 
 

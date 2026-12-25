@@ -12,6 +12,16 @@ const ranges:Record<string,string>={
  minScore:'Min score',limit:'Top stocks'
 }
 
+const hints:Record<string,string>={
+ minPrice:'Close must be above this price.',maxPrice:'Close may equal this cap. Leave blank for no cap.',
+ minVolume:'Volume must exceed this multiple of the same-time average.',
+ minTurnover:'Minimum session turnover in rupees, estimated from bar closes and volume.',
+ minRsi:'Momentum requires RSI at or above this level.',maxRsi:'Momentum excludes RSI above this level.',
+ minChange:'Minimum daily gain for momentum. Negative values allow declines.',
+ maxChange:'Maximum daily gain for momentum.',minScore:'Minimum weighted fit out of 100.',
+ limit:'Keep the best 1 to 10 ranked matches. Manual picks are separate.'
+}
+
 function Search({config:q,update}:{config:Row,update:(r:Row)=>void}){
  const [term,type]=useState('')
  const found=useSearch(term)
@@ -39,7 +49,7 @@ function Configure({desk:d}:{desk:Desk}){
  const select=(key:string,title:string,options:(string|number)[])=>
  <label>{title}<select value={q[key]} onChange={e=>update({[key]:key==='minutes'?+e.target.value:e.target.value})}>
  {options.map(v=><option key={v}>{v}</option>)}</select></label>
- const toggle=(key:string,title:string)=><label className="check"><input type="checkbox" checked={q[key]} onChange={e=>update({[key]:e.target.checked})}/> {title}</label>
+ const toggle=(key:string,title:string)=><label className="check"><input type="checkbox" checked={!!q[key]} onChange={e=>update({[key]:e.target.checked})}/> {title}</label>
  return <section>
  <div className="controls">
  {select('mode','Selection',['AUTOMATIC','MANUAL','HYBRID'])}
@@ -53,9 +63,12 @@ function Configure({desk:d}:{desk:Desk}){
  <Search config={q} update={update}/>
  <p>{q.mode==='MANUAL'?'Manual picks bypass filters. Freshness and valid data are still required.':q.mode==='HYBRID'?'Manual picks are added to the ranked shortlist.':'Automatic mode ranks qualifying stocks only.'} Save a profile to reuse its watchlist.</p>
  <div className="controls">{toggle('momentum','Momentum')}{toggle('unusual','Unusual volume')}
+ {toggle('longTrend','EMA 50 > 200')}{toggle('breakout','Breakout')}
  {q.momentum&&<>{toggle('aboveVwap','Above VWAP')}{toggle('bullish','EMA 9 > 21')}{toggle('strongSector','Strong sector when available')}</>}</div>
+ <p>Match any enabled strategy plus the common filters. Breakout requires a close above both 20-bar resistance and the previous session high. EMA comparisons use completed bars. EMA 50 &gt; 200 needs at least 200 bars.</p>
+ <p>Scores and reasons come from scanner rules. No LLM is used to rank stocks.</p>
  <div className="fields">{Object.entries(ranges).map(([key,title])=><label key={key}>{title}
- <input type="number" step="any" title={key==="minVolume"?"Relative volume is a multiple of baseline volume.":key==="minScore"?"Exclude scores below this threshold.":key==="limit"?"Maximum number of ranked matches.":title} placeholder="Unlimited" value={q[key]??''} onChange={e=>update({[key]:e.target.value===''?null:+e.target.value})}/></label>)}</div>
+ <input type="number" step="any" aria-label={title} title={hints[key]} placeholder="Unlimited" value={q[key]??''} onChange={e=>update({[key]:e.target.value===''?null:+e.target.value})}/><small>{hints[key]}</small></label>)}</div>
  <details><summary>Ranking weights · total must equal 100</summary>
  <div className="fields">{Object.keys(q.weights).map(k=><label key={k}>{k}<input type="number" min="0" max="100" value={q.weights[k]}
  onChange={e=>update({weights:{...q.weights,[k]:+e.target.value}})}/></label>)}</div>

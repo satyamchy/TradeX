@@ -3,7 +3,7 @@ from .rules import RULES
 from typing import Annotated, Literal
 from decimal import Decimal
 from uuid import UUID
-from .strategy import backtest, evaluate, signal
+from .strategy import signal
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -36,12 +36,16 @@ def market(q: Query, request: Request):
             from modules.M6_activity.workspace import market_event
             market_event(desk,q,data)
         return data
+    except PermissionError:
+        raise HTTPException(403, "Dhan candle read denied. Check the token and market data subscription.") from None
+    except BlockingIOError:
+        raise HTTPException(429, "Market data rate limit reached. Retry later.") from None
     except (UnicodeError,ZeroDivisionError):
         raise HTTPException(503,"Invalid market response") from None
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
     except Exception:
-        raise HTTPException(503, "Dhan data unavailable. Check permissions or retry later.") from None
+        raise HTTPException(503, "Market data unavailable. Check the provider connection or retry later.") from None
 
 
 
@@ -111,7 +115,7 @@ def step(state, wallet, cmd=None):
 
 # Trading page manual orders, automation and risk settings.
 @router.post("/paper")
-def paper(cmd: Command, request: Request, x_tradex: Literal["local"] = Header()):
+def paper(cmd: Command, request: Request, x_tradex: Literal["local"] = Header()):  # noqa: V107 - framework parameter
     """Paper only. Use a unique request key. Pausing preserves exit checks."""
     try:
         return {"message":step(request.state.desk,cmd.wallet,cmd)}
@@ -141,6 +145,10 @@ def quotes(watch: Watch, request: Request):
     """One Dhan quote request for the selected watchlist."""
     try:
         return {"rows":request.state.desk.market.quotes(watch.symbols)}
+    except PermissionError:
+        raise HTTPException(403, "Dhan quote read unavailable. Check the token and market data subscription.") from None
+    except BlockingIOError:
+        raise HTTPException(429, "Quote rate limit reached. Retry later.") from None
     except Exception:
         raise HTTPException(503,"Quotes unavailable · check Dhan access") from None
 

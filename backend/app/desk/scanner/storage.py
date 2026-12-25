@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 import json
 import os
 from time import monotonic
-from uuid import uuid4
 import zlib
 from sqlalchemy import and_, update
 from models import trading as t

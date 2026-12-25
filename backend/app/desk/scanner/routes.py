@@ -27,7 +27,7 @@ def universes():
 # Stock Scanner strategy choices and defaults.
 @router.get("/scanner/strategies")
 def strategies():
-    return {"rows":["Momentum","Unusual volume"],"defaults":Profile().model_dump()}
+    return {"rows":["Momentum","Unusual volume","EMA 50 > 200","Breakout"],"defaults":Profile().model_dump()}
 
 
 # Stock Scanner starts a scan.

@@ -53,7 +53,7 @@ it.each([undefined, null, {trading:true}])('keeps Trading readable with unavaila
 it('links the workflow, account tabs and saved profile switches',async()=>{
   const controls={trading:true,buying:true,selling:true,ai_analysis:true}
   const fetcher=vi.fn(async(path:string,options:RequestInit)=>({
-    ok:true,status:200,json:async()=>path.endsWith('/controls')
+    ok:true,status:200,json:async()=>options.method==='POST' && path.endsWith('/controls')
       ? {...controls,selling:false} : {id:'1',username:'test',role:'OWNER',controls}
   }))
   vi.stubGlobal('fetch',fetcher)

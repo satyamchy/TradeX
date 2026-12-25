@@ -42,7 +42,7 @@ class ScriptedModel(BaseChatModel):
     def with_structured_output(self, schema, **kwargs):
         raise NotImplementedError  # forces the free-text path, like a model without structured output
 
-    def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:  # noqa: V107 - framework parameter
         self.seen.append("\n".join(str(m.content) for m in messages))
         if self.tools and not isinstance(messages[-1], ToolMessage):
             calls = [{"name": t.name, "id": f"call_{i}",

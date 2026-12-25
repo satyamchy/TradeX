@@ -24,7 +24,7 @@ def guardian_events(position:str,request:Request):
 
 # Positions and Holdings analysis, exit rules and paper sale approvals.
 @router.post("")
-def command(body:Command,request:Request,x_tradex:Literal["local"]=Header()):
+def command(body:Command,request:Request,x_tradex:Literal["local"]=Header()):  # noqa: V107 - framework parameter
     """Research, set monitoring rules, or confirm a specific paper LIMIT exit."""
     token = events.install(request.state.desk.activity)
     try:

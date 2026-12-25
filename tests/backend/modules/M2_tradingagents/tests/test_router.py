@@ -28,7 +28,7 @@ def test_analyze_then_fetch_result(client):
 def test_batch_and_profiles(client):
     batch = client.post("/m2/analyze/batch", json={"stocks": [{"symbol": "TCS", "security_id": "11536"}, "INFY"]})
     assert batch.status_code == 200 and batch.json()["status"] == "SUCCESS" and batch.json()["total"] == 2
-    assert {p["name"] for p in client.get("/m2/profiles").json()} == {"INTRADAY", "SWING", "RESEARCH"}
+    assert {p["name"] for p in client.get("/m2/profiles").json()} == {"INTRADAY", "INTRADAY_LIGHT", "SWING", "RESEARCH"}
 
 
 def test_bad_input_is_a_422(client):

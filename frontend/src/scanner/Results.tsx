@@ -7,8 +7,19 @@ import type { Row } from '../services/api'
 const fields: Record<string, string> = {
   rank: '#', symbol: 'Symbol', score: 'Score', reason: 'Reason', module2: 'Module 2',
   price: 'Close ₹', change: 'Change %', relativeVolume: 'RVOL ×', rsi: 'RSI', vwap: 'VWAP',
-  ema9: 'EMA 9', ema21: 'EMA 21', breakout: 'Breakout', sector: 'Sector', company: 'Company',
+  ema9: 'EMA 9', ema21: 'EMA 21', ema50: 'EMA 50', ema200: 'EMA 200', breakout: 'Breakout', sector: 'Sector', company: 'Company',
   freshness: 'Freshness', timestamp: 'Bar close · IST'
+}
+const pageSize = 50
+const columnHelp:Record<string,string>={
+ rank:'Selected stocks first, then score and symbol.',symbol:'Open the chart and individual checks.',
+ score:'Weighted profile fit out of 100.',reason:'Matched strategies or failed conditions.',
+ module2:'Status of the local technical report.',price:'Last completed candle close.',
+ change:'Change from the previous session close.',relativeVolume:'Session volume divided by average volume at this time.',
+ rsi:'Relative strength index from 0 to 100.',vwap:'Volume-weighted average price.',
+ breakout:'Close exceeds both prior resistance and the previous session high.',
+ sector:'Peer group used for comparison.',company:'Listed company name.',
+ freshness:'Whether the latest completed bar is current.',timestamp:'End of the last completed bar in India.'
 }
 const fmt = (x: unknown) => x == null ? '—' : typeof x === 'number' ? +x.toFixed(2) : typeof x === 'boolean' ? (x ? 'Yes' : 'No') : String(x)
 function Detail({ row: r, close }: { row: Row, close: () => void }) {
@@ -57,7 +68,7 @@ export function Results({ scan, rows, pending, send }: Props) {
   })
   const eligible = filtered.filter(r => r.selected && !r.analysis).map(r => r.symbol)
   const selected = picks.filter(s => eligible.includes(s))
-  const pages = Math.max(1, Math.ceil(filtered.length / 10))
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   return <>
     <div className="controls">
       <select value={scope} onChange={e => { selectScope(e.target.value); go(0) }}>{['Selected', 'Rejected', 'All'].map(x => <option key={x}>{x}</option>)}</select>
@@ -67,8 +78,8 @@ export function Results({ scan, rows, pending, send }: Props) {
       <span>{filtered.length} stocks</span></div>
     <section className="overflow-auto">
       <table><thead><tr><th>Research</th>{Object.entries(fields).map(([k, title]) => <th key={k}>
-        <button onClick={() => { order({ key: k, dir: sort.key === k ? -sort.dir : 1 }); go(0) }}>{title} {sort.key === k ? (sort.dir === 1 ? '↑' : '↓') : ''}</button></th>)}</tr></thead>
-        <tbody>{filtered.slice(page * 10, page * 10 + 10).map(r => <tr key={r.symbol}>
+        <button title={columnHelp[k] ?? "Exponential moving average over "+k.slice(3)+" bars."} onClick={() => { order({ key: k, dir: sort.key === k ? -sort.dir : 1 }); go(0) }}>{title} {sort.key === k ? (sort.dir === 1 ? '↑' : '↓') : ''}</button></th>)}</tr></thead>
+        <tbody>{filtered.slice(page * pageSize, (page + 1) * pageSize).map(r => <tr key={r.symbol}>
           <td><Journey symbol={r.symbol} trace={scan.id}/><OpenStock symbol={r.symbol} scan={scan.id} source={r.provider} minutes={r.minutes}/> {r.selected && !r.analysis ? <><input type="checkbox" aria-label={'Select ' + r.symbol} checked={selected.includes(r.symbol)}
             onChange={e => choose(e.target.checked ? [...selected, r.symbol] : selected.filter(s => s !== r.symbol))} />{' '}
             <button disabled={pending} onClick={() => { inspect(r.symbol); send([r.symbol]) }}>Analyse</button></> : r.selected ? 'Analysed' : 'Rejected'}</td>

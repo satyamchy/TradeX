@@ -25,7 +25,7 @@ from app.shared.contracts import (
     SelectionMode,
 )
 from app.shared.database import create_engine_for_database, create_session_factory
-from app.shared.migrations import migrate_database
+from modules.pipeline.storage import initialize_database
 
 
 NOW = datetime(2026, 10, 31, 9, 30, tzinfo=timezone.utc)
@@ -68,8 +68,8 @@ class FakeAccountProvider:
 @pytest.fixture
 def decision_context(tmp_path: Path):
     db_path = tmp_path / "decision-engine.db"
-    migrate_database(db_path, backup_dir=tmp_path / "backups")
     engine = create_engine_for_database(db_path)
+    initialize_database(engine)
     sessions = create_session_factory(engine)
     with engine.begin() as connection:
         connection.execute(text(

@@ -8,7 +8,7 @@ import type {Row} from '../services/api'
 afterEach(()=>{cleanup();vi.unstubAllGlobals()})
 vi.mock('../Chart',()=>({Chart:()=> <div>Test candles</div>}))
 
-function mount(noMatches=false){
+function mount(noMatches=false,count=1){
  const defaults={mode:'AUTOMATIC',provider:'Yahoo',horizon:'INTRADAY',universe:'Nifty 100',symbols:[],minutes:5,
    weights:{volume:100},momentum:true,unusual:false,aboveVwap:true,bullish:true,strongSector:true,forward:0}
  const scan={id:'trial',config:defaults,stage:'Finished',events:['Ranking stocks'],selected:noMatches?0:1,
@@ -24,7 +24,7 @@ function mount(noMatches=false){
    }
    const mocks:Row={'scanner/strategies':{defaults},'scanner/universes':{rows:['Nifty 100','Watchlist']},
     'scanner/history':{rows:[]},'scanner/profiles':{profiles:{}},'scanner/run':scan,
-    'scanner/trial/status':scan,'scanner/trial/results':{scan,rows:[row]},'scanner/trial/results/AAA':{bars:[]},
+    'scanner/trial/status':scan,'scanner/trial/results':{scan,rows:Array.from({length:count},(_,i)=>i?{...row,rank:i+1,symbol:'STOCK'+(i+1)}:row)},'scanner/trial/results/AAA':{bars:[]},
     'scanner/forward-to-analysis':{rows:[row]},'stocks/search?q=Alpha':{rows:[{symbol:'AAA',company:'Alpha Corp'}]}}
    return {ok:true,json:async()=>structuredClone(mocks[key])}
  })
@@ -53,3 +53,39 @@ it('opens rejected rows when no matches qualify',async()=>{
  expect(await screen.findByText('Volume check')).toBeTruthy()
  expect(screen.queryByLabelText('Select AAA')).toBeNull()
 })
+
+it('shows 50 results per page and resets the page on search',async()=>{
+ mount(true,51)
+ fireEvent.click(await screen.findByText('Run scanner'))
+ expect(await screen.findByText('STOCK50')).toBeTruthy()
+ expect(screen.queryByText('STOCK51')).toBeNull()
+ fireEvent.click(screen.getByText('Next'))
+ expect(screen.getByText('STOCK51')).toBeTruthy()
+ fireEvent.change(screen.getByPlaceholderText('Stock, sector or reason'),{target:{value:'AAA'}})
+ expect(screen.getByText('AAA')).toBeTruthy()
+})
+
+it('waits for scan status and stops after completion',async()=>{
+ const config={mode:'AUTOMATIC',provider:'Yahoo',minutes:5,symbols:[],weights:{}}
+ const scan={id:'slow',status:'RUNNING',config,events:[],started:'2026-01-01'}
+ let resolve!:(s:Row)=>void
+ const pending=new Promise<Row>(done=>{resolve=done})
+ let requests=0
+ vi.stubGlobal('fetch',async(path:string)=>{
+   if(path.endsWith('/status')){
+     requests++
+     return {ok:true,json:()=>pending}
+   }
+   return {ok:true,json:async()=>({defaults:config,rows:path.endsWith('/history')?[scan]:[]})}
+ })
+ const client=new QueryClient()
+ render(<QueryClientProvider client={client}><Scanner/></QueryClientProvider>)
+ await waitFor(()=>expect(requests).toBe(1))
+ fireEvent.click(screen.getByText('Refresh results'))
+ await new Promise(done=>setTimeout(done,1600))
+ expect(requests).toBe(1)
+ resolve({...scan,status:'COMPLETED',stage:'Finished'})
+ await screen.findByText(/Finished/)
+ await new Promise(done=>setTimeout(done,1600))
+ expect(requests).toBe(1)
+},10000)

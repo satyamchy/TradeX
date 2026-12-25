@@ -17,8 +17,8 @@ from modules.M5_position_monitoring.service import PositionMonitoringService
 from modules.M1_stock_selection.service import StockSelectionService
 from app.shared.config import Settings, settings
 from modules.M3_decision_engine.providers import (
-    TradingGatewayAccountRiskProvider,
-    TradingGatewayMarketDataProvider,
+    GatewayAccountRiskProvider,
+    GatewayMarketDataProvider,
     build_strategy_policy,
 )
 from modules.M5_position_monitoring.provider import TradingGatewayConfirmedPositionProvider
@@ -35,7 +35,7 @@ class PaperProviderFactories:
     """Composition hooks for real providers and deterministic integration fixtures."""
 
     gateway: Callable[[dict[str, Any]], Any] = gateway_for_user
-    market_data: Callable[[Any], Any] = TradingGatewayMarketDataProvider
+    market_data: Callable[[Any], Any] = GatewayMarketDataProvider
     account_risk: Callable[..., Any] | None = None
     confirmed_positions: Callable[..., Any] | None = None
     broker: Callable[[Any], Any] = ExistingTradingGatewayAdapter
@@ -77,7 +77,7 @@ class PaperTradingServiceFactory:
         market = self._providers.market_data(gateway)
         account_factory = self._providers.account_risk
         if account_factory is None:
-            accounts = TradingGatewayAccountRiskProvider(
+            accounts = GatewayAccountRiskProvider(
                 gateway,
                 owner_id=owner_id,
                 market_data=market,

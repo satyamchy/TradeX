@@ -10,7 +10,7 @@ from modules.M4_execution.schemas import BrokerOrderUpdate
 from modules.M4_execution.service import ExecutionService
 from app.shared.contracts import ApprovedOrderIntent, ExecutionMode, ExecutionRequest, OrderSide, OrderType
 from app.shared.database import create_engine_for_database, create_session_factory
-from app.shared.migrations import migrate_database
+from modules.pipeline.storage import initialize_database
 
 
 NOW = datetime(2026, 10, 31, 9, 30, tzinfo=timezone.utc)
@@ -58,8 +58,8 @@ class FakeBroker:
 @pytest.fixture
 def execution_context(tmp_path: Path):
     database = tmp_path / "execution.db"
-    migrate_database(database, backup_dir=tmp_path / "backups")
     engine = create_engine_for_database(database)
+    initialize_database(engine)
     sessions = create_session_factory(engine)
     intent = ApprovedOrderIntent(
         order_intent_id=uuid4(), decision_id=uuid4(), symbol="RELIANCE", security_id="2885",

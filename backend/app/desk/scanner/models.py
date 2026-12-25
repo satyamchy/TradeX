@@ -16,6 +16,8 @@ class Profile(BaseModel):
     minutes: Literal[5,15] = 5
     momentum: bool = True
     unusual: bool = False
+    longTrend: bool = False
+    breakout: bool = False
     minPrice: float = Field(100,ge=0)
     maxPrice: float | None = Field(None,gt=0)
     minVolume: float = Field(1.5,ge=0)
@@ -34,7 +36,7 @@ class Profile(BaseModel):
 
     @model_validator(mode="after")
     def valid(self):
-        if self.universe not in UNIVERSES or not (self.momentum or self.unusual):
+        if self.universe not in UNIVERSES or not (self.momentum or self.unusual or self.longTrend or self.breakout):
             raise ValueError("Choose a universe and at least one scanner")
         if (self.mode!="AUTOMATIC" or self.universe=="Watchlist") and not self.symbols:
             raise ValueError("Add at least one symbol")

@@ -14,10 +14,23 @@ class BrokerTests(unittest.TestCase):
         self.assertIn("Authentication", status)
         self.assertNotIn("secret", status)
 
+    def test_denied_book_identifies_the_read_without_exposing_credentials(self):
+        broker = DhanBroker()
+        broker.sdk = Mock()
+        broker.sdk.get_fund_limits.return_value = dict(status="success", data={})
+        broker.sdk.get_order_list.return_value = dict(status="failure", remarks="403 forbidden secret")
+        result = broker.account()
+        self.assertIn("denied for Orders", result["status"])
+        self.assertNotIn("secret", str(result))
+        self.assertNotIn("synced", result)
+        broker.sdk.place_order.assert_not_called()
+
     def test_books(self):
         b = DhanBroker()
         b.sdk = Mock()
         b.sdk.get_fund_limits.return_value = dict(status="success", data={"availabelBalance": 120})
+        for name in ("get_order_list", "get_holdings", "get_trade_book"):
+            getattr(b.sdk,name).return_value = dict(status="success", data=[])
         b.sdk.get_positions.return_value = dict(status="success", data=[{"netQty": 2, "token":"secret"}])
         result = b.account()
         self.assertEqual(result["available"], 120)
@@ -73,8 +86,8 @@ class StrategyTests(unittest.TestCase):
         self.assertEqual(Decimal(run["costs"]),len(run["trades"])*q.cost)
         self.assertEqual(sum(Decimal(t["pnl"]) for t in run["trades"]),Decimal(run["net"]))
 
-from app.desk.router import Command, Query, step
-from app.desk.paper import PaperBroker, initial
+from app.desk.router import Command, Query
+from app.desk.paper import initial
 from app.desk.risk import check
 from tempfile import TemporaryDirectory
 from pathlib import Path

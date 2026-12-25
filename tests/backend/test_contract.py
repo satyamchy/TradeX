@@ -78,6 +78,18 @@ def test_owner(client, path):
     ).validate(r.json())
     if path == "auth/me":
         assert r.json()["role"] == "OWNER"
+        flags = r.json()["controls"]
+        assert set(flags) == {"trading", "selling", "buying", "ai_analysis"}
+        assert all(type(value) is bool for value in flags.values())
+    elif path == "scanner/strategies":
+        from app.desk.scanner.models import Profile
+        assert Profile.model_validate(r.json()["defaults"]) == Profile()
+        assert set(r.json()["rows"]) == {"Momentum", "Unusual volume", "EMA 50 > 200", "Breakout"}
+    elif path == "snapshot":
+        data = r.json()
+        assert isinstance(data["account"]["status"], str)
+        assert set(data["wallets"]) == {"DEMO", "NSE"}
+        assert type(data["session"]) is bool
 
 
 def test_quotes(client, monkeypatch):
@@ -100,3 +112,16 @@ def test_reconnect(client):
         ) as ws:
             assert "account" in ws.receive_json()
             hits.setdefault("WS " + URL + "events", set()).add(101)
+
+
+@pytest.mark.parametrize("failure,code", [(PermissionError,403),(BlockingIOError,429),(ConnectionError,503)])
+def test_quote_errors_are_distinct_and_sanitized(client,monkeypatch,failure,code):
+    from app.desk.market import Market
+
+    def denied(self,symbols):
+        raise failure("private credentials")
+
+    monkeypatch.setattr(Market,"quotes",denied)
+    response=client.post(URL+"quotes",json={"symbols":["TCS"]})
+    assert response.status_code == code
+    assert "private credentials" not in response.text

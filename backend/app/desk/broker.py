@@ -1,5 +1,7 @@
 """Read-only Dhan adapter. Only allowlisted fields leave the server."""
 
+import re
+
 from dhanhq import dhanhq
 from app.trading.nse_session import now_ist
 
@@ -9,6 +11,10 @@ BOOKS = {
     "Holdings": ("get_holdings", "tradingSymbol securityId exchange totalQty availableQty avgCostPrice isin"),
     "Trades": ("get_trade_book", "orderId tradingSymbol exchangeSegment securityId productType transactionType tradedQuantity tradedPrice exchangeTime"),
 }
+
+
+class ReadDenied(PermissionError):
+    """The provider explicitly denied this read."""
 
 
 class DhanBroker:
@@ -23,9 +29,11 @@ class DhanBroker:
         result = getattr(self.sdk, method)(*args)
         if result.get("status") != "success":
             details = str(result.get("remarks")).lower()
-            if any(x in details for x in ("token", "auth", "dh-901", "401")):
+            if re.search(r"\b403\b", details) or any(x in details for x in ("forbidden", "permission", "entitlement", "not subscribed")):
+                raise ReadDenied
+            if re.search(r"\b401\b", details) or any(x in details for x in ("token", "auth", "dh-901")):
                 raise PermissionError
-            if "429" in details or "rate limit" in details:
+            if re.search(r"\b429\b", details) or "rate limit" in details:
                 raise BlockingIOError
             raise ConnectionError
         return result["data"]
@@ -35,11 +43,13 @@ class DhanBroker:
         if not self.sdk:
             return {"status": "Offline · connect Dhan in Settings"}
         try:
+            reading = "Funds"
             data = self.read("get_fund_limits")
             result = dict(status="Connected", synced=now_ist().isoformat(timespec="seconds"),
                           available=data.get("availabelBalance", data.get("availableBalance")),
                           used=data.get("utilizedAmount"))
             for name, (method, fields) in BOOKS.items():
+                reading = name
                 try:
                     result[name] = [{k: row.get(k) for k in fields.split()} for row in self.read(method)]
                 except (PermissionError, BlockingIOError):
@@ -52,6 +62,9 @@ class DhanBroker:
                 except Exception:
                     result[enrich.__name__+"Unavailable"] = True
             return result
+        except ReadDenied:
+            # Discard partial books so monitoring cannot use an incomplete sync.
+            return {"status": f"Dhan read denied for {reading}. Check access in Settings."}
         except PermissionError:
             return {"status": "Authentication failed · replace the Dhan token in Settings"}
         except BlockingIOError:
@@ -87,6 +100,8 @@ class DhanBroker:
 
     def quotes(self, symbols):
         """Batch read last trades. Never substitute a candle for an absent quote."""
+        if not self.sdk:
+            raise PermissionError("No token")
         mapping = {}
         for symbol in symbols:
             try:
