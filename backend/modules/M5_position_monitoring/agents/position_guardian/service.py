@@ -207,6 +207,14 @@ class GuardianService:
             return tick(D(row["average"])*(1+rules.percent/100))
         return rules.target
 
+    @staticmethod
+    def evaluate_mark(triggers, row, now, price, stop, target, version):
+        return PositionMonitoringService(triggers=triggers,clock=lambda:now).evaluate(
+            PositionMonitorInput(position_id=uuid5(NAMESPACE_URL,row["id"]),symbol=row["symbol"],
+                confirmed_open_quantity=row["available"],average_price=D(row["average"]),
+                opened_at=now,market=MarketObservation(price=price,captured_at=now,market_open=True),
+                rules=MonitorRules(version=str(version),stop_loss_price=stop,target_price=target)))
+
     def monitor(self):
         if not self.paper.allows("SELL"):
             return
@@ -226,11 +234,7 @@ class GuardianService:
                 if target and stop and stop>=target:
                     stop = None
                 now = now_ist()
-                evaluation = PositionMonitoringService(triggers=Triggers(db),clock=lambda:now).evaluate(
-                    PositionMonitorInput(position_id=uuid5(NAMESPACE_URL,row["id"]),symbol=row["symbol"],
-                        confirmed_open_quantity=row["available"],average_price=D(row["average"]),
-                        opened_at=now,market=MarketObservation(price=price,captured_at=now,market_open=True),
-                        rules=MonitorRules(version=str(state["version"]),stop_loss_price=stop,target_price=target)))
+                evaluation = self.evaluate_mark(Triggers(db),row,now,price,stop,target,state["version"])
                 if evaluation.action=="EXIT_CANDIDATE" and evaluation.is_new_trigger:
                     qty = rules.quantity or row["available"]
                     limit = target if evaluation.trigger_reason=="TARGET_REACHED" else tick(price,False)

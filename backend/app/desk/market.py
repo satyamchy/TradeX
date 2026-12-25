@@ -4,7 +4,8 @@ from .rules import enrich
 from math import sin, isfinite
 from statistics import fmean, pstdev
 from threading import Lock
-from time import monotonic
+from app.dhan.history import History
+from app.dhan import SingleFlight
 from app.trading.nse_session import IST, now_ist
 
 FIELDS = ("timestamp", "open", "high", "low", "close", "volume")
@@ -78,56 +79,37 @@ def studies(bars, fast=9, slow=21):
 
 class Market:
     def __init__(self, broker):
-        self.broker, self.cache, self.lock = broker, {}, Lock()
+        self.broker, self.lock = broker, Lock()
+        self.history = History(broker)
+        self.snapshots = SingleFlight()
 
     def load(self, request):
         today = now_ist().date()
         end = request.end or today
         start = request.start or end-timedelta(days=6)
-        if not 0 <= (end-start).days <= 29 or end > today:
-            raise ValueError("Choose up to 30 days ending today or earlier")
-        if getattr(request,"source",None)=="Yahoo" and request.symbol!="DEMO":
-            from .scanner.providers import Yahoo
-            if request.minutes not in (5,15):
-                raise ValueError("Yahoo research supports 5 or 15 minute bars")
-            cache_key=("Yahoo",request.symbol,request.minutes)
-            with self.lock:
-                stamp,rows=self.cache.get(cache_key,(-100,[]))
-                if not rows or monotonic()-stamp>=90:
-                    rows=Yahoo().fetch([request.symbol],request.minutes).get(request.symbol,[])
-                    if len(self.cache)>=16:
-                        self.cache.pop(next(iter(self.cache)))
-                    self.cache[cache_key]=(monotonic(),rows)
-            now=now_ist().timestamp()
-            bars=[b.copy() for b in rows if start<=datetime.fromtimestamp(b["time"],IST).date()<=end
-                  and b["time"]+request.minutes*60<=now and all(isfinite(v) for v in b.values())]
+        if start > end or end > today:
+            raise ValueError("Choose a range ending today or earlier")
+        exclusive = end + timedelta(days=1)
+        if request.symbol == "DEMO":
+            if (end-start).days >= 30 or request.minutes == 1440:
+                raise ValueError("DEMO supports up to 30 days of intraday replay")
+            bars = aggregate(sample(start,exclusive),request.minutes,now_ist().timestamp())
             if not bars:
-                raise ValueError("No completed Yahoo candles in this range")
-            return dict(source="Yahoo · delayed / unverified",symbol=request.symbol,
-                        bars=studies(bars,request.fast,request.slow))
-        key = request.symbol, start, end+timedelta(days=1)
-        demo = request.symbol == "DEMO"
-        with self.lock:
-            if key not in self.cache or monotonic()-self.cache[key][0] >= 30:
-                data = sample(*key[1:]) if demo else self.broker.history(*key)
-                if len(self.cache) >= 16:
-                    self.cache.pop(next(iter(self.cache)))
-                self.cache[key] = monotonic(), data
-            data = self.cache[key][1]
-        bars = aggregate(data, request.minutes, now_ist().timestamp())
-        if not bars:
-            raise ValueError("No completed bars for this range")
-        return dict(source="Synthetic replay" if demo else "Dhan", symbol=request.symbol,
-                    bars=studies(bars,request.fast,request.slow))
+                raise ValueError("No completed bars for this range")
+            result = dict(source="Synthetic replay",symbol="DEMO",bars=bars,
+                          fetchedAt=now_ist().isoformat(timespec="seconds"))
+        else:
+            result = self.history.read(request.symbol,start,exclusive,request.minutes,
+                mode=getattr(request,"source","AUTO"), exchange=getattr(request,"exchange","NSE"),
+                refresh=getattr(request,"refresh",False))
+        result["bars"] = studies(result["bars"],request.fast,request.slow)
+        return result
 
+    def quote_snapshot(self, symbols, refresh=False):
+        def load():
+            rows = self.quotes(symbols)
+            return dict(rows=rows,source="Dhan",fetchedAt=now_ist().isoformat(timespec="seconds"))
+        return self.snapshots.read(tuple(symbols),load,refresh=refresh)
 
     def quotes(self, symbols):
-        with self.lock:
-            stamp, key, data = getattr(self,"recent",(0,None,None))
-            if key == symbols and monotonic()-stamp < 4:
-                return data
-            if stamp and monotonic()-stamp < 1:
-                raise BlockingIOError
-            data = self.broker.quotes(symbols)
-            self.recent = monotonic(),symbols,data
-            return data
+        return self.broker.quotes(symbols)

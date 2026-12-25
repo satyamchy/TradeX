@@ -8,14 +8,19 @@ The running desk uses one SQLAlchemy database selected by DATABASE_URL. Supabase
 
 The SQLAlchemy definitions live in backend/models/accounts.py and backend/models/trading.py. Use config/init_db.py to create missing tables. In Supabase, FastAPI connects as the backend database role. Row level security is enabled and direct grants to public, anon and authenticated are revoked. TradeX authorizes each request on the server and filters by its authenticated user. A privileged database connection can bypass RLS, so the application filters remain essential.
 
-All 14 tables have **created_at** and **updated_at**, timezone-aware timestamps in PostgreSQL. ORM updates and desk upserts maintain updated_at. Raw SQL edits have no automatic update trigger. Old rows without recorded times use their import time. Preserve the original payload time, where present, for historical display.
+All active desk tables have **created_at** and **updated_at**, timezone-aware timestamps in PostgreSQL. ORM updates and desk upserts maintain updated_at. Raw SQL edits have no automatic update trigger. Old rows without recorded times use their import time. Preserve the original payload time, where present, for historical display.
 
-All eleven trading tables have **id** (varchar 64 primary key, generated UUID text or preserved source identifier) and **user_id** (varchar 32, indexed foreign key to users.id). The following entries describe every additional column. A composite reference includes the owner to prevent cross-account links. JSON below means JSONB on PostgreSQL. IDs are identifiers, never access credentials.
+Trading tables except stock_journeys have **id** (varchar 64 primary key, generated UUID text or preserved source identifier) and **user_id** (varchar 32, indexed foreign key to users.id). Stock journeys use journey_id as the primary key. A composite reference includes the owner to prevent cross-account links. JSON below means JSONB on PostgreSQL. IDs are identifiers, never access credentials.
 
 ~~~mermaid
 erDiagram
     users ||--o{ sessions : signs_in
-    users ||--o| user_broker_accounts : owns
+    users ||--|| user_settings : owns
+    users ||--o| ai_providers : configures
+    users ||--o{ trading_sessions : runs
+    trading_sessions ||--o{ stock_journeys : tracks
+    stock_journeys ||--o{ desk_orders : submits
+    stock_journeys ||--o| desk_positions : opens
     users o|--o{ users : permits_dashboard
     users ||--o{ paper_wallets : simulates
     users ||--o{ guardian_settings : configures
@@ -23,7 +28,6 @@ erDiagram
     paper_wallets o|--o{ trading_events : posts
     users ||--o{ operation_requests : deduplicates
     users ||--o{ activity_logs : audits
-    users ||--o{ scanner_profiles : saves
     users ||--o{ scanner_runs : starts
     scanner_runs ||--o{ scanner_results : ranks
     users ||--o{ candidate_batches : submits
@@ -42,15 +46,32 @@ Login identity and optional read-only access grant. **id** is a 32-character UUI
 
 One revocable login per row. **id** is the signed JWT's 32-character session identifier. **user_id** identifies the account. **expires** is the UTC Unix expiration time in seconds. Logout removes a session. Password and permission changes revoke outstanding sessions. Session identifiers and tokens should never be included in shared screenshots.
 
-### user_broker_accounts
+### user_settings
 
-One connection per user. **user_id** is both primary key and foreign key to users.id. **client** and **token** are Fernet ciphertext. **client_hash** and **token_hash** are unique 64-character SHA-256 fingerprints used to reject duplicate ownership. Never expose these fields through browser APIs. Keep CREDENTIALS_KEY separate from backups.
+One row per user holds the trading, buying, selling and ai_analysis controls. Preferences JSON stores scanner profiles, wallet risk settings, command defaults, daily counters, strategies, schedules and notification preferences. Telegram tokens are encrypted. One optional Dhan connection per user. **user_id** is both primary key and foreign key to users.id. **client** and **token** are Fernet ciphertext. **client_hash** and **token_hash** are unique 64-character SHA-256 fingerprints used to reject duplicate ownership. Never expose these fields through browser APIs. Keep CREDENTIALS_KEY separate from backups.
+
+### ai_providers
+
+One row per configured user. State JSON maps provider names to model, budget, encrypted secret and inference settings and records the default selection.
+
+### Command sessions and journeys
+
+| Table | Fields and purpose |
+| --- | --- |
+| trading_sessions | kind distinguishes SCAN, WALLET, PAPER and LIVE. State JSON stores command configuration, current stage, approvals, aggregate metrics and recent display data. |
+| stock_journeys | journey_id identifies one opportunity. user_id and session_id scope it. stock_id identifies the same instrument across scans. symbol, stage, decision, score, reason, entry, exit and pnl support inspection. order_ids and events are lists. Each event stores its own timestamp and evidence. |
+| desk_orders | id is the internal order reference. journey_id, status and details retain the intent and any broker reference and fill. |
+| desk_positions | One state document per journey_id with confirmed exposure or closure. |
+| journey_links | Retains the previous symbol and parent-child trace mapping for the original timeline. |
+| research_events | Discovery, analysis, strategy and other research events used by the original timeline. |
+
+See [migration and operating limits](command-center.md). Legacy user_broker_accounts, scanner_profiles and desk_preferences remain untouched on upgraded installations.
 
 ## Simulation, monitoring and audit
 
 | Table | Additional columns | Purpose and constraints |
 | --- | --- | --- |
-| paper_wallets | name (text), state (JSON) | Unique name within user. DEMO or NSE. State includes symbol, cash, mode, current position, mark, last processed bar, replay cursor and risk limits. Financial state uses decimal strings. |
+| paper_wallets | name (text), state (JSON) | Unique name within user. DEMO or NSE. State includes symbol, cash, mode, current position, mark, last processed bar, replay cursor. Financial state uses decimal strings. |
 | trading_events | source, wallet, position_ref, action, symbol (text), quantity (integer), price and pnl (numeric), details (JSON) | Append-only history. Source paper records simulated fills and decisions. Source guardian records monitoring events. Wallet is nullable for Guardian, otherwise links to that user's wallet name. Position reference ties a chain of actions together. Details holds event-specific data and formatting information. |
 | operation_requests | operation, request_key (text) | Unique user, operation and request key. Groups paper and guardian idempotency checks. Recording a key and applying its change share the transaction. Never purge keys to make a failed trade appear successful. |
 | guardian_settings | position_ref (text), state (JSON) | One state per user and position. State includes rule configuration, version, latest analysis, approvals, high-water mark and simulated quantity sold. |
@@ -60,7 +81,6 @@ One connection per user. **user_id** is both primary key and foreign key to user
 
 | Table | Additional columns | Purpose and constraints |
 | --- | --- | --- |
-| scanner_profiles | name (text), config (JSON) | Unique name per owner. Saves filters, symbols, weights and forwarding settings. |
 | scanner_runs | status (text), details (JSON) | One scan, its progress, configuration, start and finish times, counters and reasons. Restart marks interrupted runs. |
 | scanner_results | scan_id (FK), symbol (text), ordinal (integer), metrics (JSON) | One row per scan and symbol. Ordinal preserves result order. Metrics include indicator values, timestamps, score, reasons and analysis delivery state. Candles and report bodies are excluded. |
 | candidate_batches | details (JSON) | Submission mode, exchange, horizon, symbols, status and any imported validation rejections. |
@@ -76,7 +96,7 @@ One connection per user. **user_id** is both primary key and foreign key to user
 | requests, guardian_commands | operation_requests, separated by operation |
 | guardian | guardian_settings |
 | audit | activity_logs |
-| screens, screen_rows, screen_profiles | scanner_runs, scanner_results, scanner_profiles respectively |
+| screens, screen_rows, screen_profiles | scanner_runs, scanner_results, user_settings.preferences.profiles respectively |
 | candidate_batches | candidate_batches |
 | screen_inputs, stock_candidates | stock_candidates with a scanner result reference and input delta |
 | analysis_jobs, analysis_runs | stock_analyses |

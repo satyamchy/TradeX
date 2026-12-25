@@ -8,7 +8,7 @@ const fields: Record<string, string> = {
   rank: '#', symbol: 'Symbol', score: 'Score', reason: 'Reason', module2: 'Module 2',
   price: 'Close ₹', change: 'Change %', relativeVolume: 'RVOL ×', rsi: 'RSI', vwap: 'VWAP',
   ema9: 'EMA 9', ema21: 'EMA 21', ema50: 'EMA 50', ema200: 'EMA 200', breakout: 'Breakout', sector: 'Sector', company: 'Company',
-  freshness: 'Freshness', timestamp: 'Bar close · IST'
+  provider: 'Source', fetchedAt: 'Last fetched', freshness: 'Freshness', timestamp: 'Bar close · IST'
 }
 const pageSize = 50
 const columnHelp:Record<string,string>={
@@ -28,12 +28,13 @@ function Detail({ row: r, close }: { row: Row, close: () => void }) {
   return <section>
     <div className="controls"><h3>{r.symbol} · {r.company} · {r.provider} · {r.freshness}</h3>
       <button className="ml-auto" onClick={close}>Close detail</button></div>
+    <small>Journey {r.journey_id}</small>
     <p>{r.selected ? 'Selected' : 'Rejected'} · {r.reason}</p>
     {r.price != null && <>
       <select value={line} onChange={e => set(e.target.value)}>
         <option value="fast slow">EMA 9 / 21</option><option value="support resistance">Support / resistance</option>
         <option value="vwap">VWAP</option><option value="upper lower">Bollinger bands</option></select>
-      {chart.data?.expired ? "Chart cache expired. Run a new scan for fresh candles." : chart.data ? <Chart bars={chart.data.bars} lines={line.split(' ')} volume /> : chart.error?.message || 'Loading…'}
+      {chart.data?.expired ? "Chart cache expired. Run a new scan for fresh candles." : chart.data ? <Chart bars={chart.data.bars} lines={line.split(' ')} volume /> : chart.error?.message || <button disabled={chart.isFetching} onClick={()=>chart.refetch({cancelRefetch:false})}>Fetch saved chart</button>}
       <p>{r.timestamp} · Volume {fmt(r.volume)} vs {fmt(r.averageVolume)} across {r.comparableDays} comparable sessions. Sector return is an equal-weight peer comparison within this scan.</p>
       <Table rows={[{ support: fmt(r.support), resistance: fmt(r.resistance), niftyPct: fmt(r.nifty), sectorPct: fmt(r.sectorChange), relativePct: fmt(r.relativeStrength), ema50: fmt(r.ema50), ema200: fmt(r.ema200), atr: fmt(r.atr), macd: fmt(r.macd) }]} />
       <h3>Points · {r.score} / 100</h3><Table rows={[r.breakdown]} />

@@ -132,6 +132,11 @@ class DhanHistoricalClient:
     def daily(self, plan: DhanPlan, from_date: date, to_exclusive: date) -> pd.DataFrame:
         """Daily OHLCV from ``from_date`` up to (NOT including) ``to_exclusive``."""
         token = os.getenv("DHAN_ACCESS_TOKEN")
+        from app.dhan.auth import current_pair
+        try:
+            _, token = current_pair(os.getenv("DHAN_CLIENT_ID"), token)
+        except PermissionError:
+            raise DhanNotConfigured("Dhan authentication unavailable") from None
         if not token:
             raise DhanNotConfigured("DHAN_ACCESS_TOKEN is not set")
         headers = {"access-token": token, "Content-Type": "application/json", "Accept": "application/json"}
@@ -349,11 +354,10 @@ def _make_routed(original):
         plan = _plan_for(symbol)
         if plan is None:
             return original(symbol, as_of_date, fill_gaps)
-        from tradingagents.dataflows.vendors.yahoo.ohlcv import _fill_price_gaps
 
         try:
             data = _checked_frame(plan, symbol, as_of_date)
-            data = _fill_price_gaps(data) if fill_gaps else data.dropna(subset=["Close"]).copy()
+            data = data.dropna(subset=["Close"]).copy()
             _record(plan.run_id)
             return data
         except DhanError as exc:
@@ -361,7 +365,7 @@ def _make_routed(original):
             _record(plan.run_id, failure=f"{type(error).__name__}: {error}")
             if plan.fallback:
                 logger.warning("Dhan prices unavailable for %s (%s); using Yahoo", symbol, type(exc).__name__)
-                return original(symbol, as_of_date, fill_gaps)
+                return original(symbol, as_of_date, False)
             raise error from exc
 
     routed._m2_routed = True

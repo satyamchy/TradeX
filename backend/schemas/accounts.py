@@ -39,5 +39,6 @@ class Create(Details, Password):
 
 
 class Credentials(Input):
+    web: bool = False
     client: str = Field(pattern=r"^[1-9][0-9]{3,19}$")
     token: str = Field(pattern=r"^[!-~]{10,4096}$")

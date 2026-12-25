@@ -69,8 +69,6 @@ def compact(data, uid):
     for row in data["audit"]:
         details=json.loads(row["payload"])
         add(t.logs,details=details,created_at=stamp(details.get("at")))
-    for row in data["screen_profiles"]:
-        add(t.profiles,name=row["name"],config=json.loads(row["payload"]))
     for row in data["screens"]:
         d=json.loads(row["payload"])
         check(d.pop("id")==row["id"],"Scan identifier mismatch")
@@ -123,9 +121,13 @@ def transfer(session, uid, data):
     tx = Transaction(session,uid)
     from sqlalchemy import union_all,literal
     existing = list(session.scalars(union_all(*[
-        select(literal(table.name)).where(tx.query(table,table.c.id).exists()) for table in DESK])))
+        select(literal(table.name)).where(tx.query(table,table.c.user_id).exists()) for table in DESK])))
     check(not existing,"Target already contains trading rows. Refusing to overwrite or reimport.")
     mapped = compact(data,uid)
+    profiles = {row["name"]:json.loads(row["payload"]) for row in data["screen_profiles"]}
+    if profiles:
+        check(not tx.state(t.preferences,"name","profiles"),"Profiles already exist")
+        tx.save(t.preferences,"name","profiles",profiles)
     for table,rows in mapped.items():
         if rows:
             session.execute(table.insert().values(rows))
@@ -142,6 +144,8 @@ def transfer(session, uid, data):
         actual=totals[table.name]
         check(actual==expected,"Count mismatch in "+table.name)
         print(table.name,actual)
+    from config.desk_migration import backfill
+    backfill(session.connection())
     for table,field in ((t.wallets,"state"),(t.results,"metrics"),(t.analyses,"result"),(t.candidates,"result_id")):
         actual = dict(session.execute(tx.query(table,table.c.id,table.c[field])).all())
         check(actual=={row["id"]:row[field] for row in mapped[table]},"Content mismatch in "+table.name)
@@ -154,6 +158,7 @@ def main():
     with single_worker(engine),single_worker(ledger()):
         folder.mkdir(parents=True)
         print("Backup:",folder.name)
+        migrate_accounts(engine)
         with factory() as db:
             accounts={table.name:[dict(r) for r in db.execute(select(table)).mappings()] for table in ACCOUNTS}
         cipher=Fernet(os.environ["CREDENTIALS_KEY"].encode())

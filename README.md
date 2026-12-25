@@ -1,8 +1,8 @@
 # TradeX
 
-[Real Dhan data and paper testing guide](docs/dhan-test.md) | [Database dictionary](docs/database.md) | [Proposed live controls](docs/live-controls.md)
+[Real Dhan data and paper testing guide](docs/dhan-test.md) | [Database dictionary](docs/database.md) | [Command Center and live safeguards](docs/command-center.md)
 
-TradeX runs a React and Vite frontend with a FastAPI backend. The dashboard supports paper trading and read-only Dhan connections.
+TradeX runs a React and Vite frontend with a FastAPI backend. Open Dashboard for the Trading Command Center. It defaults to manual paper replay. Existing wallet controls stay simulated. Dhan order routing is isolated to explicitly authorized live command sessions.
 
 ## Configuration files
 
@@ -121,7 +121,7 @@ One TradeX backend serves all users. Each active trading desk has its own backgr
 7. [Guardian monitoring and approvals](docs/modules/07-guardian.md)
 8. [Activity and performance](docs/modules/08-activity.md)
 
-The dashboard reads and writes 14 tables in one database. See [table purposes, columns, relationships, migration and recovery](docs/database.md). For a first functional test follow the [test matrix and Mermaid workflow](docs/dhan-test.md). All existing order controls simulate execution. [Live execution controls](docs/live-controls.md) describe a future design only.
+The dashboard uses one database. See [table purposes, columns, relationships, migration and recovery](docs/database.md). For a first functional test follow the [test matrix and Mermaid workflow](docs/dhan-test.md). Read the [session and migration guide](docs/command-center.md) before deployment.
 
 ## Tests and production build
 

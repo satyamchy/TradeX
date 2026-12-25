@@ -73,6 +73,8 @@ async def analyse(store,row):
         db.event("research",None,row["scanId"],dict(module="M2",symbol=row["symbol"],scan_id=row["scanId"],
             analysis_id=report_id,action="Technical analysis",status=values["status"],output=report,
             provider="LOCAL_TECHNICAL",attempts=values["attempts"],error=values["error_message"]))
+        from app.command.journey_repository import append
+        append(db, result_id, "Analysis", values["error_message"] or "Technical report", response=report)
         if existing:
             db.put(t.analyses,{"request_key":key},**values)
         else:

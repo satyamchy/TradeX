@@ -7,10 +7,12 @@ from time import monotonic
 import zlib
 from sqlalchemy import and_, update
 from models import trading as t
+from app.command.journey_repository import scanned
+from uuid import uuid4
 
 
 def metrics(row):
-    return {k:v for k,v in row.items() if k not in ("scanId","symbol","analysis")}
+    return {k:v for k,v in row.items() if k not in ("scanId","symbol","analysis","journey_id")}
 
 
 class Store:
@@ -37,9 +39,12 @@ class Store:
             db.conn.execute(stmt.on_conflict_do_update(index_elements=["id"],where=t.runs.c.user_id==db.uid,
                 set_={"status":status["status"],"details":summary,"updated_at":datetime.now(timezone.utc)}))
             if rows:
-                db.conn.execute(t.results.insert().values([
-                    dict(user_id=db.uid,scan_id=key,symbol=r["symbol"],ordinal=i,metrics=metrics(r))
-                    for i,r in enumerate(rows)]))
+                db.put(t.sessions, {"id":key}, kind="SCAN", state={})
+                records = [dict(user_id=db.uid, id=uuid4().hex, scan_id=key, symbol=r["symbol"],
+                                ordinal=i, metrics=metrics(r)) for i,r in enumerate(rows)]
+                db.conn.execute(t.results.insert(), records)
+                db.conn.execute(t.stock_journeys.insert(), [
+                    scanned(db.uid,key,r["id"],r["symbol"],r["metrics"]) for r in records])
                 db.conn.execute(t.research_events.insert(),[
                     dict(user_id=db.uid,source="discovery",position_ref=key,symbol=row["symbol"],
                          action="Shortlisted" if row.get("selected") else "Screen rejected",
@@ -70,17 +75,17 @@ class Store:
     def rows(self,key,symbol=None):
         with self.paper.transaction() as db:
             r,c,a = t.results.c,t.candidates.c,t.analyses.c
-            q = db.query(t.results,r.symbol,r.metrics,a.result).outerjoin(
+            q = db.query(t.results,r.symbol,r.metrics,a.result,r.id).outerjoin(
                 t.candidates,and_(c.user_id==r.user_id,c.result_id==r.id)).outerjoin(
                 t.analyses,and_(a.user_id==c.user_id,a.candidate_id==c.id,a.status=="COMPLETED")
             ).where(r.scan_id==key).order_by(r.ordinal,a.completed_at.desc())
             if symbol:
                 q = q.where(r.symbol==symbol)
             output = {}
-            for name,values,analysis in db.conn.execute(q):
+            for name,values,analysis,jid in db.conn.execute(q):
                 if name in output:
                     continue
-                output[name] = dict(values,scanId=key,symbol=name)
+                output[name] = dict(values,scanId=key,symbol=name,journey_id=jid)
                 if analysis:
                     output[name].update(analysis=analysis,module2="Completed")
             return list(output.values())
@@ -102,9 +107,11 @@ class Store:
 
     def profiles(self,name=None,q=None):
         with self.paper.transaction() as db:
+            profiles = db.state(t.preferences,"name","profiles") or {}
             if name:
-                db.put(t.profiles,{"name":name},config=q.model_dump(mode="json"))
-            return dict(db.conn.execute(db.query(t.profiles,t.profiles.c.name,t.profiles.c.config)).all())
+                profiles[name] = q.model_dump(mode="json")
+                db.save(t.preferences,"name","profiles",profiles)
+            return profiles
 
 
 class Selection:

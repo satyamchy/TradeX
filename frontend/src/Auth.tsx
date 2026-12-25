@@ -1,6 +1,7 @@
+import {useManual} from './hooks/useManual'
 import { HelpButton, HelpProvider } from './Help'
 import { createContext, useContext, useEffect, useState, type ReactNode, type FormEvent } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { api, type Row } from './services/api'
 import { useDesk } from './hooks/useDesk'
 import { Metrics, money } from './components'
@@ -37,35 +38,39 @@ function field(name:string,label:string,type='text',value='',auto='off') {
 }
 
 export default function AuthRoot() {
-  const [user,set] = useState<Row|null>()
+  const [user,set] = useState<Row|null>(null)
+  const [resume,resuming]=useState(false)
+  const [failure,failed]=useState('')
   const client = useQueryClient()
   useEffect(()=>{
     function clear() { client.clear(); set(null); location.hash='/login' }
     window.addEventListener('signed-out',clear)
-    api('auth/me').then(set).catch(clear)
     return ()=>window.removeEventListener('signed-out',clear)
   },[client])
-  useEffect(()=>{
-    if (!user) return
-    const check = () => api('auth/me').then(next=>{
-      if (next.id !== user.id || next.role !== user.role) location.reload()
-      else if (JSON.stringify(next.controls)!==JSON.stringify(user.controls)) set(next)
-    }).catch(()=>{})
-    const timer = setInterval(check,30000)
-    window.addEventListener('focus',check)
-    return ()=>{ clearInterval(timer); window.removeEventListener('focus',check) }
-  },[user])
-  if (user===undefined) return <main>Opening TradeX...</main>
+  async function openSession(){
+    if(resume)return
+    resuming(true)
+    failed('')
+    try {
+      const current=await api('auth/me')
+      client.clear()
+      if(current.role!=='VIEWER'||current.dashboard_id){
+        await client.fetchQuery({queryKey:['desk'],queryFn:()=>api('snapshot'),retry:false})
+      }
+      set(current)
+    }catch(e){failed((e as Error).message)}
+    finally{resuming(false)}
+  }
   if (!user) return <div className="auth-screen"><section>
     <HelpProvider current="/login" groups={{Account:{'/login':['Sign in',null]}}}><h1>Trade<span>X</span><HelpButton label="Sign in"/></h1></HelpProvider><p>Private trading workspace</p>
     <Form label="Sign in" submit={async data=>{
       await api('auth/login',data)
-      const current=await api('auth/me')
-      client.clear()
       location.hash='/'
-      set(current)
+      await openSession()
     }}>{field('login','Username or email','text','','username')}
       {field('password','Password','password','','current-password')}</Form>
+    <button disabled={resume} onClick={openSession}>Fetch existing session</button>
+    {failure&&<p role="alert">{failure}</p>}
     <small>Access is managed by your workspace owner.</small>
   </section></div>
   const controls = validControls(user.controls) ? user.controls : null
@@ -120,16 +125,21 @@ export function Profile() {
 }
 
 export function BrokerSettings() {
-  return <section><h3>Connect your Dhan account</h3><p>Read-only connection. Use the same client ID to renew your token.</p>
+  const owner=useAuth().role==='OWNER'
+  return <section><h3>Connect your Dhan account</h3><p>Verify your account before enabling Dhan reads. Only active Dhan Web tokens qualify for renewal.</p>
+    {owner&&<Form label="Verify server credentials" submit={async()=>{await api('broker/environment',{}); location.reload()}}>
+      <small>Use the Dhan account assigned to your username on this server.</small>
+    </Form>}
     <Form label="Verify and connect" submit={async data=>{await api('broker',data); location.reload()}}>
       {field('client','Dhan client ID')}{field('token','Access token','password')}
+      <label><input name="web" type="checkbox" value="true"/> This is a Dhan Web token. Renew it two hours before expiry.</label>
     </Form></section>
 }
 
 function ViewerDashboard() {
-  const {data,isError}=useDesk()
+  const {data,isError,refetch}=useDesk()
   if (!data) return <p>{isError?'Dashboard unavailable':'Loading balances...'}</p>
-  return <>{Object.entries(data.balances ?? {}).map(([name,v]:[string,any])=>
+  return <><button onClick={()=>refetch({cancelRefetch:false})}>Refresh balances</button>{Object.entries(data.balances ?? {}).map(([name,v]:[string,any])=>
     <section key={name}><h3>{name} / Paper trading</h3>
       <Metrics values={{Cash:money(v.cash),'Unrealized P&L':money(v.unrealized)}}/></section>)}</>
 }
@@ -148,7 +158,7 @@ function Viewer() {
 
 export function Users() {
   const me=useAuth()
-  const {data,refetch,error}=useQuery({queryKey:['users'],queryFn:()=>api('users')})
+  const {data,refetch,error}=useManual({queryKey:['users'],queryFn:()=>api('users')})
   const rows:Row[]=data?.rows ?? []
   function editor(u:Row) {
     return <Form label={u.id?'Save access':'Create user'} submit={async d=>{

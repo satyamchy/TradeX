@@ -32,7 +32,7 @@ function Search({config:q,update}:{config:Row,update:(r:Row)=>void}){
  }
  return <div>
  <div className="controls">
- <input placeholder="Search company or NSE symbol" value={term} onChange={e=>type(e.target.value)} size={32}/>
+ <input placeholder="Search company or NSE symbol" value={term} onChange={e=>type(e.target.value)} size={32}/><button disabled={!term.trim()||found.isFetching} onClick={()=>found.refetch({cancelRefetch:false})}>Search</button>
  {/^[a-z0-9&.-]{1,24}$/i.test(term.trim())&&<button onClick={()=>add(term.trim().toUpperCase())}>Add exact symbol</button>}
  {q.symbols.map((s:string)=><button key={s} onClick={()=>update({symbols:q.symbols.filter((x:string)=>x!==s)})}>{s} ×</button>)}
  </div>
@@ -54,7 +54,7 @@ function Configure({desk:d}:{desk:Desk}){
  <div className="controls">
  {select('mode','Selection',['AUTOMATIC','MANUAL','HYBRID'])}
  {q.mode!=='MANUAL'&&select('universe','Universe',d.universes)}
- {select('provider','Data source',['Yahoo','Dhan'])}
+ {select('provider','Data source',['AUTO','DHAN','YAHOO_FINANCE','Yahoo','Dhan'])}
  {select('minutes','Minutes',[5,15])}
  {select('horizon','Research horizon',['INTRADAY','SWING'])}
  <label>Saved profiles<select value="" onChange={e=>{if(e.target.value){set(d.profiles[e.target.value]);rename(e.target.value)}}}>
@@ -92,14 +92,14 @@ export default function Scanner({live}:{live?:Row}){
  const s=d.current
  return <div className="scanner">
  {d.error&&<div className="notice">{d.error.message}</div>}
- {d.defaults&&d.universes?<Configure desk={d}/>:!d.error&&'Loading scanner…'}
+ {d.defaults&&d.universes?<Configure desk={d}/>:<button disabled={d.pending} onClick={d.refresh}>Fetch scanner settings</button>}
  {d.message&&<div role="status" className="notice">{d.message}</div>}
  <div className="controls"><h3>Scan history · IST</h3>
  <select value={s?.id||''} onChange={e=>d.choose(e.target.value)}>
  {s&&!d.history.some((r:Row)=>r.id===s.id)&&<option value={s.id}>{s.stage}</option>}
  {d.history.map((r:Row)=><option key={r.id} value={r.id}>{r.started.slice(0,19)} · {r.config.mode} · {r.status}</option>)}</select></div>
  {s&&<section aria-live="polite">
- <div className="controls"><strong>{s.stage} · {s.progress}%</strong>{s.config.provider} · {s.config.minutes}m · {s.membership} · {s.elapsed}s</div>
+ <div className="controls"><strong>{s.stage} · {s.progress}%</strong>{s.provider||s.config.provider} · {s.config.minutes}m · {s.membership} · {s.elapsed}s</div>
  <progress value={s.progress} max="100"/>
  <p>{s.processed} / {s.total} processed · {s.successful} usable · {s.failures} failed · {s.calls} batch calls · {s.retries} retries · {s.selected} selected · {s.forwarded} analysed</p>
  {s.note&&<p>{s.note}</p>}

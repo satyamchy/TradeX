@@ -1,4 +1,5 @@
-﻿import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
+import {useManual} from '../hooks/useManual'
+import {useMutation,useQueryClient} from '@tanstack/react-query'
 import {api,type Row} from '../services/api'
 
 export function useGuardian(){
@@ -13,6 +14,6 @@ export function useGuardian(){
 }
 
 export function useGuardianHistory(id:string){
- return useQuery({queryKey:['guardianHistory',id],enabled:!!id,
-  queryFn:()=>api('guardian/history?position='+encodeURIComponent(id)),refetchInterval:5000})
+ return useManual({queryKey:['guardianHistory',id],enabled:!!id,
+  queryFn:()=>api('guardian/history?position='+encodeURIComponent(id))})
 }

@@ -11,6 +11,7 @@ it('offers a guide for each owner tab and preserves the manual ticket while brow
     ok:true,status:200,json:async()=>({id:'1',username:'test',role:'OWNER',controls:{trading:true,buying:true,selling:true,ai_analysis:true}})
   })))
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/trading']}><AuthRoot/></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(screen.getByText('Fetch existing session'))
   const trigger=await screen.findByRole('button',{name:'Help for Manual'})
   const dialog=document.querySelector('dialog')!
   dialog.showModal=()=>{dialog.open=true}
@@ -43,6 +44,7 @@ it.each([undefined, null, {trading:true}])('keeps Trading readable with unavaila
     ok:true,status:200,json:async()=>({id:'1',username:'test',role:'TRADER',controls})
   })))
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/trading']}><AuthRoot/></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(screen.getByText('Fetch existing session'))
   expect(await screen.findByRole('alert')).toBeTruthy()
   for (const name of ['BUY','SELL','Start automation']) {
     expect(screen.getByRole('button',{name}).hasAttribute('disabled')).toBe(true)
@@ -58,6 +60,7 @@ it('links the workflow, account tabs and saved profile switches',async()=>{
   }))
   vi.stubGlobal('fetch',fetcher)
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><AuthRoot/></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(screen.getByText('Fetch existing session'))
   fireEvent.click(await screen.findByText('Sell a position'))
   fireEvent.click(screen.getByText('Validate'))
   expect(screen.getByText(/A net loss requires/)).toBeTruthy()

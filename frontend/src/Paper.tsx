@@ -1,7 +1,8 @@
+import {useManual} from './hooks/useManual'
 import { useControls } from './controls'
 import { useAudit } from './hooks/useAudit'
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, type Row } from './services/api'
 import { Table, Metrics, money } from './components'
 
@@ -35,7 +36,7 @@ function Controls({ wallet, s, symbol,tab,journey }: { journey?:string,tab:strin
     const current=policy||saved
     const unsaved=current.strategy!==saved.strategy||current.requireApproval!==saved.requireApproval
     const [draft,review]=useState<Row|null>(null)
-    const rules=useQuery({queryKey:['rules'],queryFn:()=>api('strategies'),enabled:tab==='/automation'})
+    const rules=useManual({queryKey:['rules'],queryFn:()=>api('strategies'),enabled:tab==='/automation'})
     const mismatch=wallet==='NSE'&&symbol!=='DEMO'&&s.symbol!==symbol
     const [quantity, setQty] = useState(1)
     const [distance, setDistance] = useState(1)
@@ -43,7 +44,7 @@ function Controls({ wallet, s, symbol,tab,journey }: { journey?:string,tab:strin
         <section>
             {wallet === 'NSE' ? <form className="controls" onSubmit={e => { e.preventDefault(); mutate({ action: 'select', symbol: new FormData(e.currentTarget).get('symbol') }) }}>
                 <input name="symbol" defaultValue={symbol==='DEMO'?s.symbol:symbol} required /><button>Set NSE symbol</button></form> :
-                <p>January 2026 synthetic replay · one candle every 3 seconds while running or managing a position.</p>}
+                <p>January 2026 synthetic replay · advance an active wallet with Run paper monitoring.</p>}
             {mismatch&&<div className="notice">Wallet still set to {s.symbol}. Set {symbol} explicitly before trading.</div>}
             {tab==='/automation'&&<form className="controls" onSubmit={e=>{
               e.preventDefault()

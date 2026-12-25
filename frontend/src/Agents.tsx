@@ -1,7 +1,8 @@
+import {useManual} from './hooks/useManual'
 import {HelpButton} from './Help'
 import {Table} from './components'
 import {useState,useContext} from 'react'
-import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query'
+import {useMutation,useQueryClient} from '@tanstack/react-query'
 import {api,type Row} from './services/api'
 import {useControls} from './controls'
 import {Stock} from './Stock'
@@ -13,7 +14,7 @@ const providerHints:Record<string,string>={
  budget:'Estimated per-request limit in USD. Zero disables the check.'
 }
 function useProviders(){
- return useQuery({queryKey:['providers'],queryFn:()=>api('providers'),retry:false})
+ return useManual({queryKey:['providers'],queryFn:()=>api('providers'),retry:false})
 }
 export function Providers(){
  const {data,error}=useProviders()
@@ -59,6 +60,7 @@ export function Research({kind='stock'}:{kind?:string}){
  <button disabled={run.isPending} onClick={()=>run.mutate()}>{run.isPending?'Running…':kind==='strategy'?'Request AI review':kind==='test'?'Test saved connection':kind==='review'?'Generate review':'Analyse stock'}</button></div>)}
  {run.error&&<div className="notice">{run.error.message}</div>}
  {result&&<><p className="whitespace-pre-wrap">{result.output.report}</p>
+ <p>{result.input?.source} {result.input?.fetchedAt}</p>
  <p>{result.provider} · {result.model} · {result.ms} ms · Tokens {result.output.tokens??'unreported'} · Estimated USD {result.output.estimatedUSD??'unknown'}</p>
  <Journey symbol={result.symbol} trace={result.correlation_id}/></>}
  </section>
@@ -76,9 +78,9 @@ export function Agents({desk}:{desk:Row}){
  const {ai_analysis}=useControls()
  const events=useEvents()
  const client=useQueryClient()
- const flags=useQuery({queryKey:['agents'],queryFn:()=>api('agents')})
+ const flags=useManual({queryKey:['agents'],queryFn:()=>api('agents')})
  const toggle=useMutation({mutationFn:(body:Row)=>api('agents',body),onSuccess:result=>client.setQueryData(['agents'],result)})
- const schedule=useQuery({queryKey:['schedule'],queryFn:()=>api('schedule')})
+ const schedule=useManual({queryKey:['schedule'],queryFn:()=>api('schedule')})
  const providers=useProviders()
  return <><p>Last recorded activity in the recent event window. Open a service to configure or run it. Risk checks always run on submission.</p>
  <div role="status">{toggle.error?.message||flags.error?.message}</div>
@@ -103,7 +105,7 @@ export function Agents({desk}:{desk:Row}){
 }
 
 export function Outcomes(){
- const {data,error}=useQuery({queryKey:['outcomes'],queryFn:()=>api('outcomes'),refetchInterval:30000})
+ const {data,error}=useManual({queryKey:['outcomes'],queryFn:()=>api('outcomes')})
  return <><section><b>{data?.exits??0} recent paper exits · {data?.linked??0} with linked evidence</b>
  <p>Up to 500 exits, including partial sales. Each group uses the latest linked observation before entry. A prior AI report does not establish that a recommendation was followed. Missing links and untraded candidates are excluded from attribution. Long exits include estimated charges.</p></section>
  {error?.message||(data?<Table rows={data.rows}/>:'Loading performance…')}</>

@@ -1,5 +1,6 @@
+import {useManual} from './hooks/useManual'
 import {useContext,useState} from 'react'
-import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query'
+import {useMutation,useQueryClient} from '@tanstack/react-query'
 import {Stock} from './Stock'
 import {api,type Row} from './services/api'
 
@@ -14,7 +15,7 @@ export function useEvents(symbol='',trace='',offset=0,date="",inbox=false){
  if(inbox)query.set('inbox','true')
  if(symbol)query.set('symbol',symbol)
  if(trace)query.set('trace',trace)
- return useQuery({queryKey:['timeline',symbol,trace,offset,date,inbox],queryFn:()=>api('timeline?'+query),refetchInterval:12000,retry:false})
+ return useManual({queryKey:['timeline',symbol,trace,offset,date,inbox],queryFn:()=>api('timeline?'+query),retry:false})
 }
 export function Inbox(){
  const {open}=useContext(Stock)!

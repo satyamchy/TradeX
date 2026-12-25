@@ -1,5 +1,6 @@
 """Single-position paper simulation with atomic state and event writes."""
 from .ledger import Ledger
+from app.command import wallet_repository
 from models.trading import logs, preferences, journeys
 from decimal import Decimal as D
 from uuid import uuid4
@@ -101,7 +102,9 @@ class PaperBroker:
                 s["researchJourney"]=cmd.journey
             if action in ("BUY","SELL") and cmd.journey and not s["position"]:
                 db.put(journeys,{"symbol":s["symbol"],"child":trace},parent=cmd.journey)
+            journey_id = (s["position"] or pending or {}).get("journey_id")
             def event(module, text, **fields):
+                nonlocal journey_id
                 s["message"] = text
                 row = dict(at=now_ist().isoformat(timespec="seconds"), symbol=s["symbol"],
                            module=module, action=text, trace=trace, **fields)
@@ -110,6 +113,13 @@ class PaperBroker:
                     row["request_id"]=str(cmd.key)
                 if "FILLED" in text:
                     row.update(order_id=str(cmd.key) if cmd else uuid4().hex,trade_id=uuid4().hex)
+                if not journey_id and not s["position"] and (
+                        action in ("BUY","SELL") or (module=="M3" and fields.get("output",{}).get("entry"))):
+                    source = cmd.journey if cmd else s.get("researchJourney")
+                    journey_id = wallet_repository.begin(db,name,s["symbol"],source)
+                if journey_id:
+                    row["journey_id"] = journey_id
+                    wallet_repository.record(db,journey_id,row,s["position"])
                 db.event("paper",name,trace,row)
             def save():
                 db.save_wallet(name,s)
@@ -259,6 +269,13 @@ class PaperBroker:
                 reason = check(s,side,entry,stop,target,qty,ready)
                 if (db.state(preferences,"name","limits") or {}).get("maxPositions",2)==1 and db.wallet("NSE" if name=="DEMO" else "DEMO")["position"]:
                     reason="Account open position limit"
+                from app.command.session_repository import current
+                command = current(db)
+                if command and command["config"]["mode"]=="PAPER" and (command["position"] or command["pending"]):
+                    if ((command["position"] or command["pending"])["symbol"]==s["symbol"]
+                            or (db.state(preferences,"name","limits") or {}).get("maxPositions",2)
+                            <= 1+bool(db.wallet("NSE" if name=="DEMO" else "DEMO")["position"])):
+                        reason="Command session exposure or pending approval"
                 if auto and not (db.state(preferences,"name","strategies") or {}).get(q.strategy,True):
                     reason="Strategy disabled"
                 if s["mode"] in ("Paused","Emergency"):
@@ -270,14 +287,14 @@ class PaperBroker:
                 else:
                     event("M4","APPROVED · within paper limits",risk=str(distance*qty))
                     if auto and s.get("requireApproval",True) and not approving:
-                        s["pendingEntry"]=dict(id=str(uuid4()),trace=trace,end=end,price=str(entry),
+                        s["pendingEntry"]=dict(id=str(uuid4()),journey_id=journey_id,trace=trace,end=end,price=str(entry),
                             stop=str(stop),target=str(target),quantity=qty,side=side)
                         event("M4","Purchase approval required",quantity=qty,price=str(entry),side=side)
                         return save()
                     if approving:
                         event("M4","Entry approved by user",approval=pending["id"])
                     s["count"]+=1
-                    s["position"]=dict(side=side,entry=str(entry),quantity=qty,stop=str(stop),
+                    s["position"]=dict(journey_id=journey_id,side=side,entry=str(entry),quantity=qty,stop=str(stop),
                         target=str(target),distance=str(distance),trace=trace,day=s["day"],
                         strategy=sig["strategy"] if auto else "Manual",opened=t.isoformat(),
                         reason=sig["reason"] if auto else "")
@@ -316,5 +333,8 @@ class PaperBroker:
             event = dict(at=now_ist().isoformat(),symbol=s["symbol"],trace=pos["trace"],
                          module="M5",action=s["message"],quantity=quantity,price=str(limit),
                          strategy=pos["strategy"],pnl=str(pnl),fees=terms["fees"])
+            if pos.get("journey_id"):
+                event["journey_id"] = pos["journey_id"]
+                wallet_repository.record(db,pos["journey_id"],event,s["position"])
             db.event("paper",name,pos["trace"],event)
         return terms

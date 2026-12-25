@@ -34,6 +34,10 @@ class Scanner:
         with self.guard:
             if self.thread and self.thread.is_alive():
                 raise RuntimeError("A scan is already running")
+            if q.refresh:
+                for adapter in self.providers.values():
+                    adapter.data.clear()
+            self.providers["Dhan"].provider.refresh = q.refresh
             self.cancel.clear()
             self.current = dict(id=uuid4().hex,status="RUNNING",stage="Loading stock universe",
                 started=now_ist().isoformat(),config=q.model_dump(),elapsed=0,progress=0,
@@ -67,7 +71,9 @@ class Scanner:
     def run(self,q):
         rows,charts = [],{}
         key = self.current["id"]
-        provider = self.providers[q.provider]
+        mode = {"DHAN":"Dhan","YAHOO_FINANCE":"Yahoo"}.get(q.provider,q.provider)
+        actual = "Dhan" if mode=="AUTO" else mode
+        provider = self.providers[actual]
         initial,retries = provider.calls,provider.retries
         try:
             self.update("Loading stock universe",1)
@@ -87,18 +93,30 @@ class Scanner:
             names = list(universe)
             total = len(names)
             self.update("Fetching market data",4,total=total,membership=source)
-            if q.provider=="Dhan" and not provider.provider.market.broker.sdk:
-                raise ValueError("Connect Dhan first or choose Yahoo")
+            if actual=="Dhan" and not provider.provider.market.broker.session and not provider.provider.market.broker.sdk:
+                if mode=="AUTO":
+                    actual,provider="Yahoo",self.providers["Yahoo"]
+                    initial,retries=provider.calls,provider.retries
+                else:
+                    raise ValueError("Dhan candle read denied. Check the token and market data subscription.")
             reference = {}
-            size = 10 if q.provider=="Yahoo" else 1
+            size = 10 if actual=="Yahoo" else 1
             failures = 0
             for offset in range(0,total,size):
                 if self.cancel.is_set():
                     break
                 batch = names[offset:offset+size]
-                requested = batch+["NIFTY_INDEX"] if offset==0 and q.provider=="Yahoo" else batch
+                requested = batch+["NIFTY_INDEX"] if offset==0 and actual=="Yahoo" else batch
                 self.update("Fetching market data",5+int(80*offset/total))
-                data = provider.fetch(requested,q.minutes,self.cancel)
+                try:
+                    data = provider.fetch(requested,q.minutes,self.cancel)
+                except PermissionError:
+                    if mode!="AUTO" or actual!="Dhan":
+                        raise ValueError("Dhan candle read denied. Check the token and market data subscription.") from None
+                    actual,provider="Yahoo",self.providers["Yahoo"]
+                    initial,retries=provider.calls,provider.retries
+                    data = provider.fetch(requested,q.minutes,self.cancel)
+                self.update("Processing "+actual,self.current["progress"],provider=actual)
                 now = now_ist()
                 if "NIFTY_INDEX" in data:
                     try:
@@ -109,12 +127,13 @@ class Scanner:
                     if self.cancel.is_set():
                         break
                     self.update("Calculating indicators",5+int(80*len(rows)/total))
-                    row = dict(universe[symbol],provider=q.provider,exchange="NSE",scanId=key,
+                    row = dict(universe[symbol],provider=actual,exchange="NSE",scanId=key,
                                minutes=q.minutes,horizon=q.horizon,selected=False,module2="Not sent",
                                securityId=getattr(provider.provider,"ids",{}).get(symbol))
                     try:
                         if symbol not in data:
-                            raise ValueError("No candles returned after retry")
+                            raise ValueError("No candles returned")
+                        row["fetchedAt"] = provider.data[q.minutes,symbol][0]
                         values,bars = describe(data[symbol],q.minutes,now)
                         row.update(values)
                         charts[symbol] = bars
@@ -164,7 +183,7 @@ class Scanner:
             with self.store.paper.transaction() as db:
                 db.event("discovery",None,key,dict(module="M1",agent="StockDiscoveryAgent",action="Scan "+self.current["status"],
                     scan_id=key,status=self.current["status"],ms=round(self.current["elapsed"]*1000),
-                    selected=self.current["selected"],failures=self.current["failures"],provider=q.provider))
+                    selected=self.current["selected"],failures=self.current["failures"],provider=actual))
             self.record(self.current["status"],scanId=key,selected=self.current["selected"],
                         failures=self.current["failures"],seconds=self.current["elapsed"])
 

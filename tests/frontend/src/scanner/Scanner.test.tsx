@@ -30,12 +30,14 @@ function mount(noMatches=false,count=1){
  })
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}})
  render(<QueryClientProvider client={client}><Scanner/></QueryClientProvider>)
+ fireEvent.click(screen.getByText('Fetch scanner settings'))
  return calls
 }
 
 it('searches by company, runs hybrid scan and submits the shortlist',async()=>{
  const calls=mount()
  fireEvent.change(await screen.findByPlaceholderText('Search company or NSE symbol'),{target:{value:'Alpha'}})
+ fireEvent.click(screen.getByText('Search'))
  fireEvent.click(await screen.findByText('AAA · Alpha Corp'))
  fireEvent.click(screen.getByText('Run scanner'))
  fireEvent.click(await screen.findByLabelText('Select AAA'))
@@ -65,14 +67,14 @@ it('shows 50 results per page and resets the page on search',async()=>{
  expect(screen.getByText('AAA')).toBeTruthy()
 })
 
-it('waits for scan status and stops after completion',async()=>{
+it('coalesces explicit results requests without polling',async()=>{
  const config={mode:'AUTOMATIC',provider:'Yahoo',minutes:5,symbols:[],weights:{}}
  const scan={id:'slow',status:'RUNNING',config,events:[],started:'2026-01-01'}
  let resolve!:(s:Row)=>void
  const pending=new Promise<Row>(done=>{resolve=done})
  let requests=0
  vi.stubGlobal('fetch',async(path:string)=>{
-   if(path.endsWith('/status')){
+   if(path.endsWith('/results')){
      requests++
      return {ok:true,json:()=>pending}
    }
@@ -80,11 +82,12 @@ it('waits for scan status and stops after completion',async()=>{
  })
  const client=new QueryClient()
  render(<QueryClientProvider client={client}><Scanner/></QueryClientProvider>)
+ fireEvent.click(screen.getByText('Fetch scanner settings'))
  await waitFor(()=>expect(requests).toBe(1))
  fireEvent.click(screen.getByText('Refresh results'))
  await new Promise(done=>setTimeout(done,1600))
  expect(requests).toBe(1)
- resolve({...scan,status:'COMPLETED',stage:'Finished'})
+ resolve({scan:{...scan,status:'COMPLETED',stage:'Finished'},rows:[]})
  await screen.findByText(/Finished/)
  await new Promise(done=>setTimeout(done,1600))
  expect(requests).toBe(1)

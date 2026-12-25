@@ -4,7 +4,8 @@ from sqlalchemy import select, inspect
 from config.database import connect
 from models import trading  # noqa: F401 - register desk tables
 from config.settings import validate
-from models.accounts import Base, User, CONTROL_FIELDS
+from models.accounts import Base, User
+from config.desk_migration import upgrade
 from schemas.accounts import Create
 from app.shared.security import hash_password
 
@@ -24,7 +25,7 @@ def migrate_accounts(engine):
             exposed = set(conn.exec_driver_sql("""SELECT table_name FROM information_schema.table_privileges
                 WHERE table_schema=current_schema() AND grantee IN ('anon','authenticated','PUBLIC')""").scalars())
             columns = set(conn.exec_driver_sql("""SELECT table_name,column_name FROM information_schema.columns
-                WHERE table_schema=current_schema() AND column_name IN ('created_at','updated_at','trading','selling','buying','ai_analysis')""").all())
+                WHERE table_schema=current_schema() AND column_name IN ('created_at','updated_at')""").all())
             statements = []
             for table in Base.metadata.sorted_tables:
                 name = table.name
@@ -38,25 +39,19 @@ def migrate_accounts(engine):
                 if supabase and (not existing.get(name) or name in exposed):
                     statements.extend([f"ALTER TABLE {name} ENABLE ROW LEVEL SECURITY",
                         f"REVOKE ALL ON TABLE {name} FROM PUBLIC, anon, authenticated"])
-            if "users" in existing:
-                for field in CONTROL_FIELDS:
-                    if ("users",field) not in columns:
-                        statements.append(f"ALTER TABLE users ADD COLUMN {field} BOOLEAN NOT NULL DEFAULT TRUE")
             if statements:
                 conn.exec_driver_sql(";\n".join(statements))
+            upgrade(conn)
             return
         Base.metadata.create_all(conn)
         schema = inspect(conn)
-        existing = {c["name"] for c in schema.get_columns("users")}
-        for field in CONTROL_FIELDS:
-            if field not in existing:
-                conn.exec_driver_sql(f"ALTER TABLE users ADD COLUMN {field} BOOLEAN NOT NULL DEFAULT TRUE")
-        for name in ("users","sessions","user_broker_accounts"):
+        for name in ("users","sessions"):
             columns = {col["name"] for col in schema.get_columns(name)}
             for stamp in ("created_at","updated_at"):
                 if stamp not in columns:
                     conn.exec_driver_sql(f"ALTER TABLE {name} ADD COLUMN {stamp} DATETIME")
                     conn.exec_driver_sql(f"UPDATE {name} SET {stamp}=CURRENT_TIMESTAMP")
+        upgrade(conn)
 
 
 def initialize(factory):

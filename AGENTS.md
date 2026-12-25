@@ -1,0 +1,8 @@
+# TradeX contributor instructions
+
+Read [the Dhan API reference](.codex/DHAN_API.md) **before modifying any broker, authentication, stock selection, historical data, market data or trading functionality**. This applies across the repository, including UI, workers, configuration, adapters and tests.
+
+- Check the relevant implementation and the current official contract. The reference distinguishes existing code from proposed behavior and broker capabilities.
+- Keep `.codex/DHAN_API.md` synchronized in the same change when interfaces, dependencies, provider behavior, safeguards or integration status change. Link to it from other documents instead of maintaining a second endpoint catalog.
+- Keep credentials out of Git, logs and client bundles. Use mocks and offline fixtures for development and tests. Never submit real orders during development or testing.
+- Keep live execution disabled by default and require explicit authorization. A valid token, a research result or an example request grants no trading authority.

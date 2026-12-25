@@ -66,7 +66,7 @@ class MarketTests(unittest.TestCase):
     @patch.dict("os.environ", DHAN_ACCESS_TOKEN="")
     def test_market_offline(self):
         with TemporaryDirectory() as folder, patch.dict("os.environ", TRADEX_LEDGER=str(Path(folder)/"wallet.db")), authenticated(app) as c:
-            self.assertEqual(c.post("/api/v1/market",json={"symbol":"TCS"}).status_code,422)
+            self.assertEqual(c.post("/api/v1/market",json={"symbol":"TCS","source":"DHAN"}).status_code,403)
             self.assertEqual(c.post("/api/v1/market",json={"symbol":"DEMO"}).json()["source"],"Synthetic replay")
 
 from app.desk.router import Study
@@ -208,7 +208,7 @@ class PaperTests(unittest.TestCase):
     def test_quote_batch(self):
         b=DhanBroker()
         b.sdk=Mock()
-        b.master={"XYZ":{"1"},"ABC":{"2"}}
+        b.master={("NSE","XYZ"):{"1"},("NSE","ABC"):{"2"}}
         b.expires=float("inf")
         b.sdk.quote_data.return_value=dict(status="success",data={"data":{"NSE_EQ":{"1":{"last_price":12}}}})
         rows=b.quotes(["XYZ","ABC"])
@@ -219,7 +219,7 @@ class PaperTests(unittest.TestCase):
     def test_scan_health_and_audit(self):
         with patch.dict("os.environ",TRADEX_LEDGER=str(self.path),DHAN_ACCESS_TOKEN=""), authenticated(app) as c:
             self.assertTrue(c.get("/api/v1/health").json()["ready"])
-            response=c.post("/api/v1/scan",json={"symbols":["DEMO","XYZ"]})
+            response=c.post("/api/v1/scan",json={"symbols":["DEMO","XYZ"],"source":"DHAN"})
             rows=response.json()["rows"]
             self.assertEqual(rows[0]["symbol"],"DEMO")
             self.assertEqual(rows[1]["side"],"Unavailable")

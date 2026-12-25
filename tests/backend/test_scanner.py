@@ -140,7 +140,7 @@ class ScannerTests(TestCase):
     def test_failure(self):
         data=self.scan(mode="MANUAL",symbols=["BAD"])
         self.assertEqual(data["scan"]["status"],"FAILED")
-        self.assertEqual(data["scan"]["retries"],1)
+        self.assertEqual(data["scan"]["retries"],0)
         self.assertNotIn("price",data["rows"][0])
 
     def test_trend_and_breakout_screens(self):

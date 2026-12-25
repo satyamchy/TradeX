@@ -42,7 +42,7 @@ export function HelpProvider({current,groups,children}:{current:string,groups:Gr
     {selected!==current&&<button className="guideBack" onClick={()=>open()}>← Current page</button>}
     {guide&&<article key={selected}>
       <small>{group?.[0]}</small><h2>{page}</h2><p>{guide.purpose}</p>
-      <div className="guideSafety">Paper execution only · Dhan is read-only · Live orders unavailable</div>
+      <div className="guideSafety">Paper by default · Wallet trades are simulated · Live orders require authorization in Command Center</div>
       <ol className="guideFlow" aria-label="Suggested workflow">{[guide.before,page,guide.next].map((s,i)=><li key={i}>{s}</li>)}</ol>
       <details open><summary>Steps, inputs &amp; controls</summary><ol>{guide.steps.map(s=><li key={s}>{s}</li>)}</ol></details>
       <details open><summary>How it works &amp; what to expect</summary><p>{guide.mechanics}</p></details>

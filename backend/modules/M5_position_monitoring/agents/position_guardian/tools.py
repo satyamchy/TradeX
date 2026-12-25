@@ -89,7 +89,7 @@ def evidence(row,market):
     if row.get("exchange") in ("NSE_EQ","Simulation"):
         from app.desk.router import Query
         from datetime import date
-        q = Query(symbol=row["symbol"])
+        q = Query(source="DHAN", refresh=True, symbol=row["symbol"])
         demo = row.get("wallet")=="DEMO"
         if demo:
             q.start,q.end = date(2026,1,5),date(2026,1,9)

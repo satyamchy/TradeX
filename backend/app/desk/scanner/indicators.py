@@ -44,7 +44,7 @@ def complete(rows, count, minutes):
         for i,b in enumerate(rows[:count]))
 
 
-def describe(raw, minutes, now):
+def describe(raw, minutes, now, *, studied=False):
     days = sessions(raw,minutes,now)
     current = days[-1]
     n = len(current)
@@ -56,7 +56,7 @@ def describe(raw, minutes, now):
     history = [b for d in days for b in d]
     if len(history)<50:
         raise ValueError("Insufficient indicator history")
-    bars = studies(history[-max(300,n+375//minutes):])
+    bars = history if studied else studies(history[-max(300,n+375//minutes):])
     b = bars[-1]
     p = b["close"]
     end = ist(b["time"]+60*minutes)

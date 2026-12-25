@@ -9,6 +9,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from models import trading as t
+from models.accounts import UserSettings
+
+
+WALLET_POLICY = {"allocation","loss","dailyLimit","limit","trailing","requireApproval","strategy"}
 
 
 class Ledger:
@@ -50,22 +54,53 @@ class Transaction:
         return self.conn.execute(stmt.on_conflict_do_nothing().returning(t.requests.c.id)).scalar() is not None
 
     def state(self, table, field, key):
-        ref = (table.name,key)
+        ref = (table if table == t.preferences else table.name,key)
         if ref not in self.cache and ref not in self.pending:
-            self.pending[ref] = self.conn.scalar(self.query(table,table.c.state).where(table.c[field]==key))
+            if table == t.preferences:
+                if key == "providers":
+                    value = self.conn.scalar(self.query(t.providers, t.providers.c.state))
+                else:
+                    value = self.settings().preferences.get(key)
+            else:
+                value = self.conn.scalar(self.query(table,table.c.state).where(table.c[field]==key))
+            self.pending[ref] = value
         return deepcopy(self.pending.get(ref,self.cache.get(ref)))
 
     def save(self, table, field, key, state):
-        ref = (table.name,key)
+        ref = (table if table == t.preferences else table.name,key)
         if state != self.pending.get(ref,self.cache.get(ref)):
-            self.put(table,{field:key},state=state)
+            if table == t.preferences:
+                if key == "providers":
+                    self.put(t.providers, {}, state=state)
+                else:
+                    row = self.settings()
+                    row.preferences = {**row.preferences, key: state}
+            else:
+                self.put(table,{field:key},state=state)
             self.pending[ref] = deepcopy(state)
 
+    def settings(self):
+        if hasattr(self,"_settings"):
+            return self._settings
+        row = self.conn.get(UserSettings, self.uid, with_for_update=True)
+        if row is None:
+            row = UserSettings(user_id=self.uid, preferences={})
+            self.conn.add(row)
+            self.conn.flush()
+        self._settings = row
+        return row
+
     def wallet(self, name):
-        return self.state(t.wallets,"name",name)
+        state = self.state(t.wallets,"name",name)
+        if state is not None:
+            state.update(self.state(t.preferences,"name","wallet_"+name) or {})
+        return state
 
     def save_wallet(self, name, state):
-        self.save(t.wallets,"name",name,state)
+        policy = {k:v for k,v in state.items() if k in WALLET_POLICY}
+        if policy:
+            self.save(t.preferences,"name","wallet_"+name,policy)
+        self.save(t.wallets,"name",name,{k:v for k,v in state.items() if k not in WALLET_POLICY})
 
     def guardian(self, key):
         return self.state(t.guardian,"position_ref",key)
@@ -74,6 +109,9 @@ class Transaction:
         self.save(t.guardian,"position_ref",key,state)
 
     def event(self, source, wallet, trace, row, **extra):
+        if source in ("ai","research") and row.get("symbol") and not row.get("scan_id"):
+            from app.command.wallet_repository import research
+            research(self,trace,row)
         fields = {k:row.get(k) for k in ("action","symbol","quantity","price","pnl")}
         details = {k:v for k,v in row.items() if k not in fields}
         details["_scale"] = {k:len(str(row[k]).partition(".")[2]) for k in ("price","pnl")

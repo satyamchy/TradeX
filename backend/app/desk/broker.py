@@ -1,6 +1,8 @@
 """Read-only Dhan adapter. Only allowlisted fields leave the server."""
 
-import re
+from threading import RLock
+from app.dhan import DhanAPI, Denied
+from app.dhan.service import budget, check
 
 from dhanhq import dhanhq
 from app.trading.nse_session import now_ist
@@ -13,39 +15,73 @@ BOOKS = {
 }
 
 
-class ReadDenied(PermissionError):
+class ReadDenied(Denied):
     """The provider explicitly denied this read."""
 
 
 class DhanBroker:
     """One SDK session per account."""
 
-    def __init__(self, client=None, token=None):
-        self.sdk = dhanhq(client, token) if client and token else None
-        if self.sdk:
-            self.sdk.timeout = 5
+    def __init__(self, client=None, token=None, *, session=None):
+        self.session = session
+        self.lock = RLock()
+        self._pair = (client, token)
+        self._sdk = None
+        self.api = DhanAPI(self.credentials)
+        if client and token:
+            self._configure(client, token)
+
+    def credentials(self, *, trading=False):
+        return self.session.pair(trading=trading) if self.session else self._pair
+
+    def _configure(self, client, token):
+        self._pair = client, token
+        self._sdk = dhanhq(client, token)
+        self._sdk.timeout = 10
+
+    @property
+    def sdk(self):
+        if self.session:
+            with self.lock:
+                pair = self.credentials()
+                if self._pair != pair:
+                    self._configure(*pair)
+        return self._sdk
+
+    @sdk.setter
+    def sdk(self, sdk):
+        self._sdk = sdk
 
     def read(self, method: str, *args):
-        result = getattr(self.sdk, method)(*args)
-        if result.get("status") != "success":
-            details = str(result.get("remarks")).lower()
-            if re.search(r"\b403\b", details) or any(x in details for x in ("forbidden", "permission", "entitlement", "not subscribed")):
-                raise ReadDenied
-            if re.search(r"\b401\b", details) or any(x in details for x in ("token", "auth", "dh-901")):
-                raise PermissionError
-            if re.search(r"\b429\b", details) or "rate limit" in details:
-                raise BlockingIOError
-            raise ConnectionError
+        methods = {"get_order_list":"getOrders","get_positions":"getPositions",
+                   "get_holdings":"getHoldings","get_trade_book":"getTrades",
+                   "get_fund_limits":"getFundLimits","get_trade_history":"getTradeHistory",
+                   "quote_data":"getQuote","intraday_minute_data":"getIntradayHistorical",
+                   "get_order_by_correlationID":"getOrderByCorrelationId"}
+        sdk = self.sdk
+        if not sdk:
+            raise Denied("Connect Dhan first")
+        budget(self._pair[0]).reserve(methods[method])
+        result = getattr(sdk, method)(*args)
+        try:
+            check(result)
+            check(result.get('data'))
+        except Denied:
+            if "invalid token" in str(result).lower() or "dh-901" in str(result).lower():
+                raise PermissionError("Authentication failed") from None
+            raise ReadDenied("Dhan access denied") from None
         return result["data"]
 
     def account(self) -> dict:
         """Validate credentials with funds and independently refresh each book."""
-        if not self.sdk:
+        if not self.session and not self.sdk:
             return {"status": "Offline · connect Dhan in Settings"}
         try:
             reading = "Funds"
             data = self.read("get_fund_limits")
-            result = dict(status="Connected", synced=now_ist().isoformat(timespec="seconds"),
+            result = dict(status="Connected",
+                          verified=bool(data.get("dhanClientId")) and str(data["dhanClientId"])==str(getattr(self.sdk,"client_id",None)),
+                          synced=now_ist().isoformat(timespec="seconds"),
                           available=data.get("availabelBalance", data.get("availableBalance")),
                           used=data.get("utilizedAmount"))
             for name, (method, fields) in BOOKS.items():
@@ -68,35 +104,46 @@ class DhanBroker:
         except PermissionError:
             return {"status": "Authentication failed · replace the Dhan token in Settings"}
         except BlockingIOError:
-            return {"status": "Dhan rate limited · retrying in 60 seconds"}
+            return {"status": "Dhan rate limited · refresh later"}
         except Exception:
-            return {"status": "Dhan unavailable · check network and credentials. Retrying automatically"}
+            return {"status": "Dhan unavailable · check network and credentials"}
 
-    def resolve(self, symbol):
-        """Resolve an unambiguous NSE cash instrument."""
+    def instruments(self, refresh=False):
         import csv
         import httpx
         from io import StringIO
-        from time import monotonic
-        if not self.sdk:
-            raise ValueError("Connect Dhan or select DEMO for synthetic replay")
-        if monotonic() >= getattr(self, "expires", 0):
-            response = httpx.get(self.sdk.COMPACT_CSV_URL, timeout=15)
+        def load():
+            response = httpx.get("https://images.dhan.co/api-data/api-scrip-master.csv",timeout=20)
             response.raise_for_status()
             master = {}
             for row in csv.DictReader(StringIO(response.content.decode("utf-8-sig"))):
-                if row["SEM_EXM_EXCH_ID"] == "NSE" and row["SEM_SEGMENT"] == "E":
-                    master.setdefault(row["SEM_TRADING_SYMBOL"].strip(), set()).add(row["SEM_SMST_SECURITY_ID"])
-            self.master, self.expires = master, monotonic()+21600
-        ids = self.master.get(symbol, set())
+                if row["SEM_SEGMENT"] == "E":
+                    key = row["SEM_EXM_EXCH_ID"], row["SEM_TRADING_SYMBOL"].strip().upper()
+                    master.setdefault(key, set()).add(row["SEM_SMST_SECURITY_ID"])
+            if not master:
+                raise ConnectionError("Instrument master unavailable")
+            return master
+        with self.lock:
+            if refresh or not hasattr(self, "master"):
+                self.master = load()
+            return self.master
+
+    def resolve(self, symbol, exchange="NSE"):
+        if not self.sdk:
+            raise Denied("Connect Dhan first")
+        ids = self.instruments().get((exchange,symbol.upper()),set())
         if len(ids) != 1:
-            raise ValueError("Unknown or ambiguous NSE symbol")
+            raise ValueError("Unknown or ambiguous exchange symbol")
         return next(iter(ids))
 
-    def history(self, symbol, start, end):
-        security = self.resolve(symbol)
-        return self.read("intraday_minute_data", security, self.sdk.NSE, "EQUITY",
-                         str(start), str(end), 1)
+    def history(self, symbol, start, end, minutes=1, exchange="NSE"):
+        security = self.resolve(symbol) if exchange=="NSE" else self.resolve(symbol,exchange)
+        if minutes == 1440:
+            return self.api.read("getDailyHistorical", body=dict(securityId=security,
+                exchangeSegment=exchange+"_EQ", instrument="EQUITY",
+                fromDate=str(start), toDate=str(end)), refresh=True)
+        return self.read("intraday_minute_data", security, exchange+"_EQ", "EQUITY",
+                         str(start), str(end), minutes)
 
     def quotes(self, symbols):
         """Batch read last trades. Never substitute a candle for an absent quote."""
@@ -157,13 +204,9 @@ class DhanBroker:
     def purchase_history(self, account:dict) -> None:
         """Fetch a bounded recent fill history. Missing provenance stays unknown."""
         from datetime import timedelta
-        from time import monotonic
         if not account.get("Holdings"):
             return
-        if monotonic()>=getattr(self,"history_due",0):
-            self.history_due = monotonic()+1800
-            today = now_ist().date()
-            fields = BOOKS["Trades"][1].split()
-            rows = self.read("get_trade_history",str(today-timedelta(days=29)),str(today),0)
-            self.recent_trades = [{k:r.get(k) for k in fields} for r in rows if isinstance(r,dict)]
-        account["RecentTrades"] = getattr(self,"recent_trades",[])
+        today = now_ist().date()
+        fields = BOOKS["Trades"][1].split()
+        rows = self.read("get_trade_history",str(today-timedelta(days=29)),str(today),0)
+        account["RecentTrades"] = [{k:r.get(k) for k in fields} for r in rows if isinstance(r,dict)]

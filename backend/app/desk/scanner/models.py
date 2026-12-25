@@ -10,7 +10,8 @@ class Profile(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     mode: Literal["MANUAL","AUTOMATIC","HYBRID"] = "AUTOMATIC"
     universe: str = "Nifty 100"
-    provider: Literal["Yahoo","Dhan"] = "Yahoo"
+    provider: Literal["Yahoo","Dhan","AUTO","DHAN","YAHOO_FINANCE"] = "AUTO"
+    refresh: bool = False
     horizon: Literal["INTRADAY","SWING"] = "INTRADAY"
     symbols: list[Symbol] = Field(default_factory=list,max_length=100)
     minutes: Literal[5,15] = 5

@@ -35,4 +35,4 @@ def compare(desk,q,data,flags):
         db.event("research",None,trace,dict(module="M3",agent="StrategySelectorAgent",symbol=q.symbol,
             action="Strategy comparison",decision_id=uuid4().hex,input=q.model_dump(mode="json"),output=output,
             ms=round((perf_counter()-start)*1000),provider=data["source"]))
-    return {**output,"correlation_id":trace}
+    return {**output,"correlation_id":trace,"source":data["source"],"fetchedAt":data.get("fetchedAt")}

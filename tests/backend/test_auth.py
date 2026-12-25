@@ -135,11 +135,11 @@ class AuthTests(unittest.TestCase):
     def test_daily_research_and_delayed_candles(self):
         bars=[dict(time=1740000000+i*86400,open=100+i,close=101+i,high=102+i,low=99+i,volume=1000)
               for i in range(220)]
-        with patch("modules.M3_decision_engine.horizons.daily",return_value=bars):
+        with patch("modules.M3_decision_engine.horizons.daily",return_value=dict(bars=bars,source="Yahoo Finance",fetchedAt="fixture")):
             response=self.c.post(URL+"horizon",json=dict(symbol="TEST",horizon="LONG_TERM"))
             self.assertEqual(response.json()["slow"],200)
         from app.trading.nse_session import now_ist
-        bars[0]["time"]=int(now_ist().timestamp())-900
+        bars[0]["time"]=int(now_ist().replace(hour=9,minute=15,second=0,microsecond=0).timestamp())-86400
         with patch("app.desk.scanner.providers.Yahoo.fetch",return_value={"TEST":[bars[0]]}):
             response=self.c.post(URL+"market",json=dict(symbol="TEST",source="Yahoo",minutes=5))
             self.assertIn("Yahoo",response.json()["source"])

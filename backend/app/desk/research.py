@@ -124,7 +124,7 @@ def analyse(desk,body):
             prompt="Review simulated exits. Cite sample sizes and limitations. Suggest tests only. No parameter changes. "+json.dumps(inputs)
         else:
             data=desk.market.load(body)
-            inputs=dict(symbol=body.symbol,minutes=body.minutes,source=data["source"],bars=data["bars"][-8:])
+            inputs=dict(fetchedAt=data.get("fetchedAt"),symbol=body.symbol,minutes=body.minutes,source=data["source"],bars=data["bars"][-8:])
             prompt=("Summarize only these completed NSE or synthetic candles. Identify trend, conflicting indicators, risks and missing evidence. "
                     "Do not give instructions to trade. Clearly label synthetic data. "+json.dumps(inputs,default=str))
         tokens=64 if test else cfg["tokens"]

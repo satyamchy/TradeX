@@ -1,5 +1,5 @@
-﻿import { useQuery } from '@tanstack/react-query'
+import {useManual} from '../hooks/useManual'
 import { api } from '../services/api'
 export function useAudit() {
-    return useQuery({ queryKey: ['activity'], queryFn: () => api('activity'), refetchInterval: 5000 })
+    return useManual({ queryKey: ['activity'], queryFn: () => api('activity') })
 }

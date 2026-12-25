@@ -4,12 +4,11 @@ from datetime import timedelta
 from io import StringIO
 from pathlib import Path
 from threading import Lock
-from time import monotonic, sleep, time
+from time import monotonic, sleep
 from typing import Protocol
 
 from app.trading.nifty50 import NIFTY50_SYMBOLS
 from app.trading.nse_session import now_ist
-from ..market import aggregate
 
 ARCHIVES = ("https://www.niftyindices.com/IndexConstituent/",
             "https://nsearchives.nseindia.com/content/indices/",
@@ -42,8 +41,7 @@ class Universe:
             if path.exists():
                 try:
                     cached = parse_index(path.read_bytes(),n)
-                    if time()-path.stat().st_mtime < 86400:
-                        return cached,"NSE Indices · cached"
+                    return cached,"NSE Indices · cached"
                 except (ValueError,KeyError):
                     pass
             if monotonic() >= self.failed.get(n,0):
@@ -81,23 +79,10 @@ class Provider(Protocol):
 
 
 class Yahoo:
-    """yfinance batches use at most three concurrent ticker workers."""
-    def fetch(self, symbols, minutes):
-        import yfinance as yf
-        names = {s:("^NSEI" if s=="NIFTY_INDEX" else s+".NS") for s in symbols}
-        frame = yf.download(list(names.values()),interval=f"{minutes}m",period="1mo",
-                            auto_adjust=False,progress=False,threads=3,group_by="ticker",
-                            timeout=10,multi_level_index=True)
-        out = {}
-        for s,name in names.items():
-            if name not in frame.columns.get_level_values(0):
-                continue
-            data = frame[name][["Open","High","Low","Close","Volume"]].dropna()
-            if data.empty or data.index.tz is None:
-                continue
-            out[s] = [dict(time=int(t.timestamp()),open=float(o),high=float(h),low=float(l),
-                           close=float(c),volume=float(v)) for t,o,h,l,c,v in data.itertuples()]
-        return out
+    def fetch(self, symbols, minutes, start=None, end=None, exchange="NSE"):
+        from app.dhan.history import yahoo
+        end = end or now_ist().date()+timedelta(days=1)
+        return yahoo(symbols,minutes,start or end-timedelta(days=30),end,exchange)
 
 
 class Dhan:
@@ -111,12 +96,10 @@ class Dhan:
         for symbol in symbols:
             if symbol=="NIFTY_INDEX":
                 continue
-            with self.market.lock:
-                broker = self.market.broker
-                self.ids[symbol] = broker.resolve(symbol)
-                data = broker.history(symbol,end-timedelta(days=20),end)
-            out[symbol] = aggregate(data,minutes,now_ist().timestamp())
-            sleep(.3)
+            result = self.market.history.read(symbol,end-timedelta(days=20),end,minutes,mode="DHAN",refresh=getattr(self,"refresh",False))
+            self.ids[symbol] = self.market.broker.resolve(symbol)
+            out[symbol] = result["bars"]
+            sleep(.21)
         return out
 
 
@@ -131,25 +114,21 @@ class Cached:
         rows = {}
         for s in symbols:
             stamp, saved = self.data.get((minutes,s),(-100,[]))
-            if monotonic()-stamp<90:
+            if saved:
                 rows[s] = saved
-        for attempt in range(2):
-            missing = [s for s in symbols if s not in rows]
-            if not missing or stop.is_set():
-                break
-            if attempt:
-                self.retries += 1
-                if stop.wait(2):
-                    break
+        missing = [s for s in symbols if s not in rows]
+        if missing and not stop.is_set():
             self.calls += 1
             try:
                 loaded = self.provider.fetch(missing,minutes)
+            except PermissionError:
+                raise
             except Exception:
-                continue
+                return rows
             for s,bars in loaded.items():
                 if bars:
                     if len(self.data)>=520:
                         self.data.pop(next(iter(self.data)))
-                    self.data[minutes,s] = monotonic(),bars
+                    self.data[minutes,s] = now_ist().isoformat(timespec="seconds"),bars
                     rows[s] = bars
         return rows

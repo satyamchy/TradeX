@@ -1,5 +1,6 @@
 from datetime import date
 from .rules import RULES
+from .query import Query
 from typing import Annotated, Literal
 from decimal import Decimal
 from uuid import UUID
@@ -8,19 +9,6 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/v1")
-
-
-class Query(BaseModel):
-    journey: str | None = Field(None,pattern="^[a-f0-9]{32}$")
-    source: Literal["Synthetic","Dhan","Yahoo"]="Dhan"
-    strategy: str = Field(default="EMA",pattern="^("+"|".join(RULES)+")$")
-    symbol: str = Field(pattern=r"^[A-Z0-9&.-]{1,24}$")
-    minutes: Literal[1,5,15,30] = 5
-    start: date | None = None
-    end: date | None = None
-    fast: int = Field(default=9, ge=2, le=50)
-    slow: int = Field(default=21, ge=3, le=100)
-    atr_multiplier:float=Field(1,ge=0.5,le=4)
 
 
 # Market Watch chart and candle history.
@@ -102,7 +90,7 @@ def step(state, wallet, cmd=None):
     s = state.paper.snapshot(wallet)
     if not cmd and not s["position"] and s["mode"]!="Running":
         return
-    q = Query(symbol=cmd.symbol if cmd and cmd.action=="select" else s["symbol"])
+    q = Query(source="DHAN", refresh=True, symbol=cmd.symbol if cmd and cmd.action=="select" else s["symbol"])
     q.strategy = s.get("strategy","EMA")
     if wallet=="DEMO":
         q.start, q.end = date(2026,1,5), date(2026,1,9)
@@ -136,6 +124,8 @@ def strategies():
 
 
 class Watch(BaseModel):
+    refresh: bool = False
+    source: Literal["AUTO","DHAN","YAHOO_FINANCE"]="AUTO"
     symbols: list[Annotated[str,Field(pattern=r"^[A-Z0-9&.-]{1,24}$")]] = Field(min_length=1,max_length=12)
 
 
@@ -144,7 +134,7 @@ class Watch(BaseModel):
 def quotes(watch: Watch, request: Request):
     """One Dhan quote request for the selected watchlist."""
     try:
-        return {"rows":request.state.desk.market.quotes(watch.symbols)}
+        return request.state.desk.market.quote_snapshot(watch.symbols,watch.refresh)
     except PermissionError:
         raise HTTPException(403, "Dhan quote read unavailable. Check the token and market data subscription.") from None
     except BlockingIOError:
@@ -159,12 +149,12 @@ def scan(watch: Watch, request: Request):
     """Evaluate the latest completed 5-minute EMA crossover for each symbol."""
     rows = []
     for symbol in watch.symbols:
-        q = Query(symbol=symbol)
+        q = Query(symbol=symbol,source=watch.source,refresh=watch.refresh)
         try:
             data = market(q,request)
             bars = data["bars"]
             latest = signal(q,bars,len(bars)-1)
-            rows.append({k:latest[k] for k in ("symbol","side","timestamp","reason")})
+            rows.append(dict(**{k:latest[k] for k in ("symbol","side","timestamp","reason")},provider=data["source"],fetchedAt=data["fetchedAt"]))
         except HTTPException:
             rows.append(dict(symbol=symbol,side="Unavailable"))
     return {"rows":rows}

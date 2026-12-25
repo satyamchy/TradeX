@@ -1,6 +1,6 @@
 from fastapi import APIRouter
-from controller.broker_controller import connect
+from controller.broker_controller import connect, connect_environment
 
 router = APIRouter(prefix="/api/v1")
-# Profile > Settings connects or renews the read-only Dhan account.
+router.post("/broker/environment")(connect_environment)
 router.post("/broker")(connect)

@@ -312,9 +312,6 @@ class AutomationRunner:
         while not self._stop.is_set():
             try:
                 if self.gateway is None:
-                    from app.broker.dhan_token import refresh_saved_tokens
-
-                    await refresh_saved_tokens()
                     await self.run_enabled_traders()
                 else:
                     await self.run_once()

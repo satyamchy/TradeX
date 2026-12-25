@@ -1,6 +1,6 @@
 # Proposed live trading controls
 
-**Design only. No live execution is enabled or wired into this dashboard.** The working Dhan adapter reads books and market data. The two wallets simulate fills. Changing an environment flag does not turn the dashboard into an order gateway. Never test real orders by repointing the paper buttons.
+**Historical proposal.** See [Command Center](command-center.md) for what is implemented. The two wallets still simulate fills. Only the Command Center has a live path. The additional proposals below are not deployment instructions.
 
 ## Separate the decisions
 

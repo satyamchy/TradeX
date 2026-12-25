@@ -21,7 +21,7 @@ def research(desk,q,data,test):
             action="Backtest" if test else "Signal evaluated",decision_id=uuid4().hex,
             input=q.model_dump(mode="json"),output=jsonable_encoder(output),
             provider=data["source"],ms=round((perf_counter()-start)*1000,2)))
-    return {**result,"correlation_id":trace}
+    return {**result,"correlation_id":trace,"source":data["source"],"fetchedAt":data.get("fetchedAt")}
 
 
 def clean(value):

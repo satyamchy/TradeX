@@ -9,12 +9,14 @@ from .broker import DhanBroker
 from .scanner.service import Scanner
 from fastapi.responses import RedirectResponse
 from .worker import single_worker
-from .discovery import worker
+from app.dhan.auth import Account
+from app.dhan import SingleFlight
+from app.command import session_service
+from routes import command_routes
 from .market import Market
 from .router import step
 from .paper import PaperBroker
 from modules.M5_position_monitoring.agents.position_guardian.service import GuardianService
-from modules.M6_activity import events
 
 from hashlib import sha256
 from time import perf_counter
@@ -30,54 +32,39 @@ from config.database import connect
 from config.init_db import initialize
 from config.settings import hosts, origins, ROOT, cookie
 from config.auth_middleware import guard, identity
-from models.accounts import User, Broker, CONTROL_FIELDS
-from app.shared.security import decrypt_secret
+from models.accounts import User, CONTROL_FIELDS
+
 from routes import auth_routes, broker_routes, user_routes, trading_routes
 
 
-async def monitor(state):
-    while True:
-        for wallet in ("DEMO","NSE"):
-            try:
-                await asyncio.to_thread(step,state,wallet)
-            except Exception:
-                logging.exception("Paper monitoring failed for %s",wallet)
+async def refresh_account(request: Request):
+    state = request.state.desk
+    def load():
+        latest = state.market.broker.account()
         try:
-            await asyncio.to_thread(state.guardian.monitor)
+            state.guardian.sync(latest)
         except Exception:
-            logging.exception("Guardian monitoring failed")
-        await asyncio.sleep(3)
-
-
-async def scheduled(guardian):
-    while True:
-        try:
-            await asyncio.to_thread(guardian.analyse,scheduled=True)
-        except Exception:
-            logging.exception("Guardian scheduled analysis failed")
-        await asyncio.sleep(30)
-
-async def refresh(broker,guardian,state):
-    while True:
-        latest = await asyncio.to_thread(broker.account)
-        try:
-            await asyncio.to_thread(guardian.sync,latest)
-        except Exception:
-            logging.exception("Guardian reconciliation failed")
-            await asyncio.to_thread(guardian.sync,{})
+            logging.warning("Guardian reconciliation failed")
+            state.guardian.sync({})
         if latest.get("Orders") or latest.get("Trades"):
             from modules.M6_activity.workspace import observe_broker
-            try:
-                await asyncio.to_thread(observe_broker,state,latest)
-            except Exception:
-                logging.warning("Unable to record broker observations")
+            observe_broker(state,latest)
         latest.pop("RecentTrades",None)
-        if latest["status"].startswith("Authentication failed") and state.account["status"]!=latest["status"]:
-            with state.paper.transaction() as db:
-                db.event("broker",None,uuid4().hex,dict(module="M6",action="Broker authentication failed",status="FAILED"))
+        if not latest.get("synced") and state.account.get("synced"):
+            latest = dict(state.account, status=latest["status"], stale=True, verified=False)
         state.account = latest
-        await asyncio.sleep(15 if latest["status"] == "Connected" else 60)
+        return latest
+    return await asyncio.to_thread(state.reads.read, "books", load, cache=False)
 
+
+async def refresh_monitor(request: Request):
+    state = request.state.desk
+    def load():
+        for wallet in ("DEMO","NSE"):
+            step(state,wallet)
+        state.guardian.monitor()
+        return {"ok": True}
+    return await asyncio.to_thread(state.reads.read, "monitor", load, cache=False)
 
 
 class Desks:
@@ -94,22 +81,22 @@ class Desks:
                 current = db.get(User,user.id)
                 if not current.active or current.role == "VIEWER":
                     raise HTTPException(403)
-                row = db.get(Broker,user.id)
-                client = decrypt_secret(row.client) if row else ""
-                token = decrypt_secret(row.token) if row else ""
-            state = SimpleNamespace(account={"status":"Checking Dhan"})
+            auth = await asyncio.to_thread(Account.load, self.db, user.id)
+            client = auth.client if auth else ""
+            state = SimpleNamespace(account={"status":"Not fetched" if auth else "Offline"},
+                                    auth=auth, reads=SingleFlight())
             state.paper = await asyncio.to_thread(PaperBroker,self.db.kw["bind"],user.id)
             state.paper.owner_id = 1 if user.legacy else int(user.id[:15],16)
             state.paper.controls = {key: getattr(current,key) for key in CONTROL_FIELDS}
-            state.market = Market(DhanBroker(client,token))
+            state.market = Market(DhanBroker(session=auth))
             state.scanner = await asyncio.to_thread(Scanner,state.paper,state.market)
             scope = sha256(client.encode()).hexdigest()[:20]
             state.guardian = GuardianService(state.paper,state.market,scope)
             state.activity = None  # desk events are persisted atomically in activity_logs
-            with events.scope(owner=state.paper.owner_id):
-                state.tasks = [asyncio.create_task(worker(state)),asyncio.create_task(scheduled(state.guardian)),
-                               asyncio.create_task(monitor(state)),
-                               asyncio.create_task(refresh(DhanBroker(client,token),state.guardian,state))]
+            state.tasks = []
+            if auth:
+                await asyncio.to_thread(auth.maintain)
+                state.tasks.append(asyncio.create_task(auth.schedule()))
             self.items[user.id] = state
             return state
 
@@ -122,6 +109,8 @@ class Desks:
             for task in state.tasks:
                 task.cancel()
             await asyncio.gather(*state.tasks,return_exceptions=True)
+            if state.auth:
+                await asyncio.to_thread(state.auth.close)
             if state.scanner.thread:
                 await asyncio.to_thread(state.scanner.thread.join)
 
@@ -145,6 +134,10 @@ async def lifespan(app):
 
 
 app = FastAPI(title="TradeX", lifespan=lifespan,openapi_url=None)
+
+
+app.post("/api/v1/broker/refresh")(refresh_account)
+app.post("/api/v1/monitor/refresh")(refresh_monitor)
 
 
 @app.exception_handler(RequestValidationError)
@@ -182,7 +175,10 @@ app.add_middleware(TrustedHostMiddleware,allowed_hosts=hosts)
 # Service diagnostics. No dedicated dashboard page.
 @app.get("/api/v1/health")
 async def health(request: Request):
-    return dict(ready=True,dhan=request.state.desk.account["status"],execution="PAPER")
+    desk = request.state.desk
+    session = await asyncio.to_thread(session_service.snapshot,desk)
+    return dict(ready=True,dhan=desk.account["status"],
+                execution=session["config"]["mode"] if session else "PAPER")
 
 
 # Activity and Analytics API call history.
@@ -223,7 +219,7 @@ def scanner_page():
     return RedirectResponse("/#/scanner")
 
 
-for module in (auth_routes,user_routes,broker_routes,trading_routes):
+for module in (auth_routes,user_routes,broker_routes,trading_routes,command_routes):
     app.include_router(module.router)
 dist = ROOT.parent / "frontend/dist"
 if dist.exists():

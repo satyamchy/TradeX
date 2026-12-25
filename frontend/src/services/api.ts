@@ -3,7 +3,17 @@ export type Row = Record<string, any>
 const origin = import.meta.env.VITE_API_ORIGIN || ''
 export const socketUrl = (origin || location.origin).replace(/^http/, 'ws') + '/api/v1/events'
 
-export async function api(path: string, body?: Row): Promise<Row> {
+const reads=new Map<string,Promise<Row>>()
+export function api(path:string,body?:Row):Promise<Row>{
+  if (body && !['market','scan','quotes','broker/refresh','monitor/refresh','command/advance','signals','backtest','horizon','compare','command/backtest'].includes(path)) return request(path,body)
+  const key=JSON.stringify([path,body])
+  const pending=reads.get(key)
+  if(pending)return pending
+  const result=request(path,body).finally(()=>reads.delete(key))
+  reads.set(key,result)
+  return result
+}
+async function request(path: string, body?: Row): Promise<Row> {
   const r = await fetch(origin + '/api/v1/' + path, {
     credentials: 'include', cache: 'no-store',
     ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-TradeX': 'local' }, body: JSON.stringify(body) } : {})

@@ -109,3 +109,15 @@ test('Discover API and scanner filters',async({page})=>{
  await expect(page.getByLabel('Breakout',{exact:true})).not.toBeChecked()
  await expect(page.getByText(/Controls unavailable/)).toHaveCount(0)
 })
+
+test('Command Center paper replay and linked exit',async({page})=>{
+ const desk=page.locator('.cc')
+ const click=(name:string)=>desk.getByRole('button',{name,exact:true}).click({timeout:25000})
+ await click('Start paper session')
+ await click('Approve BUY')
+ await expect(desk.getByText('Position journey',{exact:true})).toBeVisible()
+ await click('Emergency Stop')
+ await click('Approve SELL')
+ await expect(desk.locator('.cc-ticket')).toHaveCount(2)
+ await expect(desk.locator('.cc-timeline summary').filter({hasText:'Feedback'})).toBeVisible({timeout:10000})
+})

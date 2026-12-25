@@ -5,5 +5,5 @@ import App from './App'
 import './style.css'
 
 createRoot(document.getElementById('root')!).render(
-  <QueryClientProvider client={new QueryClient()}><HashRouter><App /></HashRouter></QueryClientProvider>
+  <QueryClientProvider client={new QueryClient({defaultOptions:{queries:{enabled:false,retry:false,refetchOnMount:false,refetchOnReconnect:false,refetchOnWindowFocus:false,staleTime:Infinity,gcTime:Infinity}}})}><HashRouter><App /></HashRouter></QueryClientProvider>
 )

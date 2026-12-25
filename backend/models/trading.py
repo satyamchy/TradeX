@@ -25,8 +25,9 @@ def unique(*keys):
     return UniqueConstraint("user_id", *keys)
 
 
-preferences = owned("desk_preferences", Column("name", String, nullable=False),
-                    Column("state", doc, nullable=False), unique("name"))
+# Logical namespace used by the ledger. Preferences are in user_settings.
+preferences = "preferences"
+providers = owned("ai_providers", Column("state", doc, nullable=False), unique())
 wallets = owned("paper_wallets", Column("name", String, nullable=False),
     Column("state", doc, nullable=False), unique("name"))
 journeys = owned("journey_links", Column("symbol",String,nullable=False),Column("parent",String,nullable=False),
@@ -49,8 +50,6 @@ guardian = owned("guardian_settings", Column("position_ref", String, nullable=Fa
     Column("state", doc, nullable=False), unique("position_ref"))
 logs = owned("activity_logs", Column("details", doc, nullable=False),
     Index("logs_by_user","user_id","created_at"))
-profiles = owned("scanner_profiles", Column("name", String, nullable=False),
-    Column("config", doc, nullable=False), unique("name"))
 runs = owned("scanner_runs", Column("status", String, nullable=False),
     Column("details", doc, nullable=False), unique("id"))
 results = owned("scanner_results", Column("scan_id", String(64), nullable=False),
@@ -68,3 +67,31 @@ analyses = owned("stock_analyses", Column("candidate_id", String(64), nullable=F
     Column("attempts", Integer, nullable=False, default=1),
     Column("started_at", DateTime(timezone=True)), Column("completed_at", DateTime(timezone=True)),
     unique("request_key"), link("candidate_id", candidates))
+
+sessions = owned("trading_sessions", Column("kind", String, nullable=False),
+    Column("state", doc, nullable=False), unique("id"))
+stock_journeys = Table("stock_journeys", Base.metadata,
+    Column("journey_id", String(64), primary_key=True),
+    Column("user_id", String(32), ForeignKey("users.id"), nullable=False),
+    Column("session_id", String(64), nullable=False), link("session_id",sessions),
+    Column("stock_id", String, nullable=False),
+    Column("symbol", String, nullable=False),
+    Column("stage", String, nullable=False), Column("decision", String, nullable=False),
+    Column("score", Numeric), Column("reason", String),
+    Column("entry", Numeric), Column("exit", Numeric), Column("pnl", Numeric),
+    Column("order_ids", doc, nullable=False, default=list),
+    Column("events", doc, nullable=False),
+    Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
+    Column("updated_at", DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False),
+    unique("journey_id"), Index("journey_session","user_id","session_id","created_at"),
+    Index("journey_stock","user_id","stock_id","created_at"))
+
+
+def journey_link():
+    return ForeignKeyConstraint(["user_id","journey_id"], ["stock_journeys.user_id","stock_journeys.journey_id"])
+
+
+orders = owned("desk_orders", Column("journey_id",String(64),nullable=False), journey_link(),
+    Column("status",String,nullable=False), Column("details",doc,nullable=False), unique("id"))
+positions = owned("desk_positions", Column("journey_id",String(64),nullable=False), journey_link(),
+    Column("state",doc,nullable=False), unique("journey_id"))

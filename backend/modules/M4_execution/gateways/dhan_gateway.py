@@ -6,8 +6,8 @@ They do not construct a `dhanhq` client themselves.
 
 from __future__ import annotations
 
-import asyncio
 import tempfile
+import os
 from functools import lru_cache
 from typing import Any
 
@@ -16,6 +16,7 @@ from dhanhq import dhanhq
 from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
+from app.dhan.auth import current_pair
 from app.trading.nse_session import now_ist
 from app.utils.logger import get_logger
 
@@ -76,21 +77,24 @@ async def _sdk_call(method_name: str, *args: Any, creds: tuple[str, str] | None 
     `creds` is (client_id, access_token) for one user. Without it, the
     process-level Dhan settings are used for market data.
     """
-    if method_name in {"place_order", "cancel_order"} and not settings.live_execution_allowed:
+    if method_name in {"place_order", "cancel_order"} and (
+        not settings.live_execution_allowed or os.getenv("DHAN_LIVE_READY") != "true"
+        or os.getenv("DHAN_M4_AUTHORIZED_DATE") != now_ist().date().isoformat()
+    ):
         raise LiveExecutionDisabled("Live broker execution is disabled by LIVE_TRADING_ENABLED")
     try:
-        client = dhanhq(creds[0], creds[1]) if creds else _sdk_client()
+        pair = creds or (settings.dhan_client_id, settings.dhan_access_token)
+        client = dhanhq(*current_pair(*pair, trading=method_name in {"place_order","cancel_order"}))
         method = getattr(client, method_name)
         response = await run_in_threadpool(method, *args, **kwargs)
     except DhanRequestError:
         raise
     except Exception as exc:
-        logger.error("DhanHQ %s failed: %s", method_name, exc)
-        raise DhanRequestError(f"DhanHQ '{method_name}' failed: {exc}") from exc
+        logger.error("DhanHQ %s failed: %s", method_name, type(exc).__name__)
+        raise DhanRequestError(f"DhanHQ '{method_name}' failed") from None
 
     if isinstance(response, dict) and str(response.get("status", "")).lower() == "failure":
-        message = response.get("remarks") or response.get("message") or response.get("data") or response
-        raise DhanRequestError(f"DhanHQ '{method_name}' returned failure: {message}")
+        raise DhanRequestError(f"DhanHQ '{method_name}' returned failure")
     return response
 
 
@@ -360,26 +364,12 @@ async def quote_prices(security_ids: dict[str, str], creds: tuple[str, str] | No
 
 
 async def poll_order(order_id: str, creds: tuple[str, str] | None = None, tag: str | None = None) -> dict:
-    """Read an order until it is terminal, or return the last working status."""
-    last = {"order_id": order_id, "status": "UNKNOWN", "traded_quantity": 0, "broker": "dhan"}
-    for _ in range(8):
-        try:
-            if order_id:
-                response = await _call("get_order_by_id", order_id, creds=creds)
-            elif tag:
-                response = await _call("get_order_by_correlationID", tag, creds=creds)
-            else:
-                return last
-        except DhanRequestError as exc:
-            last["error"] = str(exc)
-            await asyncio.sleep(0.4)
-            continue
-        parsed = _parse_order(response, order_id)
-        last = parsed
-        if parsed["status"] in _TERMINAL or parsed["status"] == "PART_TRADED":
-            return parsed
-        await asyncio.sleep(0.4)
-    return last
+    """One reconciliation read per explicit request. Never poll or resend."""
+    if order_id:
+        return _parse_order(await _call("get_order_by_id", order_id, creds=creds), order_id)
+    if tag:
+        return await find_order_by_tag(tag,creds)
+    return {"order_id": "", "status": "UNKNOWN", "traded_quantity": 0, "broker": "dhan"}
 
 
 async def find_order_by_tag(tag: str, creds: tuple[str, str] | None = None) -> dict:
@@ -468,7 +458,7 @@ async def _load_security_ids(creds: tuple[str, str] | None = None) -> dict[str, 
     """Load the compact NSE equity master. The SDK writes a CSV; it is kept in a temp dir."""
 
     def _fetch() -> Any:
-        client = dhanhq(creds[0], creds[1]) if creds else _sdk_client()
+        client = dhanhq(*current_pair(*(creds or (settings.dhan_client_id,settings.dhan_access_token))))
         with tempfile.TemporaryDirectory() as directory:
             filename = f"{directory}/security_id_list.csv"
             return client.fetch_security_list("compact", filename)
