@@ -10,7 +10,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from modules.M2_tradingagents.service import TradingAgentsService  # noqa: E402  (also adds ./vendor to sys.path)
-from modules.M2_tradingagents.settings import M2Settings  # noqa: E402
+from config.analysis_settings import M2Settings  # noqa: E402
 
 
 class FakeGraph:

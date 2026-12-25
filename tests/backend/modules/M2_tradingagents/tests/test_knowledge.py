@@ -6,9 +6,9 @@ import pytest
 from modules.M2_tradingagents.knowledge import (
     AGENT_ID, FileKnowledgeProvider, KnowledgeDoc, KnowledgeError, render_block,
 )
-from modules.M2_tradingagents.schemas import AnalysisRequest
+from schemas.analysis_schema import AnalysisRequest
 from modules.M2_tradingagents.service import TradingAgentsService
-from modules.M2_tradingagents.settings import M2Settings
+from config.analysis_settings import M2Settings
 
 from .conftest import FakeGraph
 

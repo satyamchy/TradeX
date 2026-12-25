@@ -82,7 +82,7 @@ def test_owner(client, path):
         assert set(flags) == {"trading", "selling", "buying", "ai_analysis"}
         assert all(type(value) is bool for value in flags.values())
     elif path == "scanner/strategies":
-        from app.desk.scanner.models import Profile
+        from schemas.discovery_schema import Profile
         assert Profile.model_validate(r.json()["defaults"]) == Profile()
         assert set(r.json()["rows"]) == {"Momentum", "Unusual volume", "EMA 50 > 200", "Breakout"}
     elif path == "snapshot":
@@ -93,7 +93,7 @@ def test_owner(client, path):
 
 
 def test_quotes(client, monkeypatch):
-    from app.desk.market import Market
+    from modules.M2_tradingagents.analysis.market import Market
 
     def quotes(self, symbols):
         assert symbols == ["DEMO"]
@@ -116,7 +116,7 @@ def test_reconnect(client):
 
 @pytest.mark.parametrize("failure,code", [(PermissionError,403),(BlockingIOError,429),(ConnectionError,503)])
 def test_quote_errors_are_distinct_and_sanitized(client,monkeypatch,failure,code):
-    from app.desk.market import Market
+    from modules.M2_tradingagents.analysis.market import Market
 
     def denied(self,symbols):
         raise failure("private credentials")

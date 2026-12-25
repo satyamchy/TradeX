@@ -119,8 +119,11 @@ def observed(module, action):
                 try:
                     yield finish
                 except Exception as exc:
-                    emit(module, action, status="error", started=started, inputs=_inputs(source),
-                         error=type(exc).__name__)
+                    try:
+                        emit(module, action, status="error", started=started, inputs=_inputs(source),
+                             error=type(exc).__name__)
+                    except Exception:
+                        pass
                     raise
 
         @wraps(fn)

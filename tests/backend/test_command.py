@@ -2,9 +2,10 @@ from types import SimpleNamespace
 from uuid import uuid4
 import pytest
 from test_auth import fixture_wallet, authenticated, app, URL
-from app.command import session_service as service, backtest_service
-from app.command.schemas import Setup, Command
-from app.desk.market import Market
+from modules.M3_decision_engine.session import trading as service
+from modules.M2_tradingagents.analysis import backtest as backtest_service
+from schemas.command_schema import Setup, Command
+from modules.M2_tradingagents.analysis.market import Market
 from models import trading as t
 
 
@@ -153,8 +154,8 @@ def test_migration_and_repeated_upgrade(tmp_path):
 
 
 def test_restart_and_rollback(desk):
-    from app.command.journey_repository import append
-    from app.desk.paper import PaperBroker
+    from models.journey import append
+    from modules.M3_decision_engine.session.paper import PaperBroker
 
     command(desk, "Start", config=Setup())
     buy = pending(desk)
@@ -169,11 +170,11 @@ def test_restart_and_rollback(desk):
 
 def test_live_recovery_never_resubmits(desk, monkeypatch):
     from unittest.mock import Mock
-    from app.command import live_service as live
-    from app.command import execution_service as execution
-    from app.command import session_repository as repo
-    from app.command.journey_repository import discovery
-    from app.trading.nse_session import now_ist
+    from modules.M3_decision_engine.session import live as live
+    from modules.M3_decision_engine.session import execution as execution
+    from models import trading_session as repo
+    from models.journey import discovery
+    from utils.nse_session import now_ist
 
     broker = desk.market.broker = Mock()
     broker.account.return_value = dict(
@@ -234,7 +235,7 @@ def test_live_recovery_never_resubmits(desk, monkeypatch):
 
 def test_daily_budget_includes_charges():
     from decimal import Decimal
-    from app.command.risk_service import size
+    from modules.M3_decision_engine.session.sizing import size
 
     cfg = Setup().model_dump(mode="json")
     daily = dict(count=0, net="-1499.99")

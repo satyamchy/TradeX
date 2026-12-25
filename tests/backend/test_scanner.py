@@ -1,4 +1,4 @@
-﻿"""No provider network, model calls or broker writes."""
+"""No provider network, model calls or broker writes."""
 from datetime import datetime,timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -6,12 +6,12 @@ from threading import Event
 from unittest import TestCase
 from unittest.mock import patch
 from test_auth import authenticated
-from app.desk.main import app
-from app.desk.scanner.indicators import describe
-from app.desk.scanner.models import Profile
-from app.desk.scanner.providers import Cached,parse_index
-from app.desk.scanner.ranking import rank
-from app.trading.nse_session import IST
+from main import app
+from modules.M1_stock_selection.scanner.indicators import describe
+from schemas.discovery_schema import Profile
+from modules.M1_stock_selection.scanner.providers import Cached,parse_index
+from modules.M1_stock_selection.scanner.ranking import rank
+from utils.nse_session import IST
 
 NOW = datetime(2026,12,18,10,15,tzinfo=IST)
 HEADERS = {"X-TradeX":"local"}
@@ -44,7 +44,7 @@ class ScannerTests(TestCase):
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name)
         self.enterContext(patch.dict("os.environ",TRADEX_LEDGER=str(self.path/"desk.db"),DHAN_ACCESS_TOKEN=""))
-        self.enterContext(patch("app.desk.scanner.service.now_ist",return_value=NOW))
+        self.enterContext(patch("modules.M1_stock_selection.scanner.service.now_ist",return_value=NOW))
         self.c = self.enterContext(authenticated(app,headers=HEADERS))
         self.s = next(iter(app.state.desks.items.values())).scanner
         self.fake = Fixture()
@@ -179,7 +179,7 @@ class ScannerTests(TestCase):
         self.assertEqual(detail["bars"][-1]["close"],detail["row"]["price"])
 
     def test_closed_session_skips_auto(self):
-        with patch("app.desk.scanner.service.now_ist",return_value=NOW+timedelta(days=1)):
+        with patch("modules.M1_stock_selection.scanner.service.now_ist",return_value=NOW+timedelta(days=1)):
             values=candles()[:-1]
             for i in range(12,75):
                 values.append(dict(values[-1],time=values[-1]["time"]+300))

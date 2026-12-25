@@ -8,3 +8,7 @@
 6. M5 positions and M6 activity record fills, events and P&L; the M5 guardian monitors risk when the user explicitly requests monitoring.
 
 Market data and monitoring have no automatic refresh timers, startup fetches or background polling. Users explicitly fetch/refresh/search or activate streaming. Cached results are reused and duplicate requests are coalesced. Token renewal is the only scheduled exception and never retries orders; renewal failure disables live trading and surfaces status/error information.
+
+Guardian advice retains recommendation and adds action. The technical fallback can flag a mark below the prior 200 completed sessions' average when RSI is below 40. Scheduled analysis remains callable without starting a timer. Legacy M5 paper handoff rejects missing prices, quantity mismatches and losses after estimated fees at the lower of the mark and proposed fill. Only the desk has an explicit expiring loss approval flow. Guardian events share the paper transaction. Optional request summaries cannot turn a committed fill into a failed HTTP response.
+
+Trace a desk command from routes/route_command.py through controllers/command_controller.py into M3_decision_engine/session. M3 validates risk and commits the sent intent before calling M4. Reconcile uncertain outcomes by correlation ID. Never replay an order because activity recording failed. Workers use the same services directly. Keep loss approval explicit and user-scoped. See [Dhan integration](DHAN_API.md).

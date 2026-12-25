@@ -4,35 +4,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import func, select
-
-from modules.M2_tradingagents.analysis.models import AnalysisRunRecord as Analysis
-from modules.M3_decision_engine.models import DecisionRecord as Decision, OrderIntentRecord as Intent
-from modules.M4_execution.models import ExecutionOrderRecord as Order
+from models.fill import fills
 from .events import label
-
-
-def value(column, name):
-    return func.json_extract(column, "$." + name)
-
-
-def fill_query(owner, mode):
-    return (select(Order.filled_quantity, Order.average_fill_price, Order.updated_at,
-                   Order.tradeai_order_id, Intent.order_intent_id, Decision.analysis_id, Decision.strategy_key,
-                   value(Intent.intent_json, "position_id").label("position"),
-                   value(Intent.intent_json, "side").label("side"),
-                   value(Intent.intent_json, "reference_price").label("reference"),
-                   value(Intent.intent_json, "stop_loss").label("stop"),
-                   value(Intent.intent_json, "target").label("target"),
-                   value(Analysis.result_json, "quick_model").label("quick"),
-                   value(Analysis.result_json, "deep_model").label("deep"),
-                   value(Analysis.result_json, "confidence_score").label("confidence"))
-            .select_from(Order).join(Intent, Order.order_intent_id == Intent.order_intent_id)
-            .join(Decision, Intent.decision_id == Decision.decision_id)
-            .outerjoin(Analysis, Analysis.analysis_id == Decision.analysis_id)
-            .where(Order.owner_id == owner, Intent.owner_id == owner, Decision.owner_id == owner,
-                   Order.execution_mode == mode, Order.filled_quantity > 0)
-            .order_by(Order.updated_at, Order.tradeai_order_id))
 
 
 def number(raw):
@@ -93,7 +66,7 @@ class Metrics:
 def evaluate(session, owner, mode, features, min_samples):
     positions = defaultdict(list)
     excluded_fills = 0
-    for row in session.execute(fill_query(owner, mode)):
+    for row in fills(session, owner, mode):
         if row.position:
             positions[row.position].append(row)
         else:

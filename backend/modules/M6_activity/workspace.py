@@ -1,17 +1,14 @@
 """User-scoped projections of durable desk events. No synthetic lifecycle steps."""
-from datetime import timezone,datetime,timedelta,time
+from models.timeline import timeline_rows, outcome_rows
+from datetime import timezone
 from uuid import uuid4
 from time import perf_counter
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import or_, select
-from app.trading.nse_session import IST
-from app.desk.strategy import evaluate, backtest
+from utils.nse_session import IST, now_ist
 from models import trading as t
 
 
-def research(desk,q,data,test):
-    start = perf_counter()
-    result = (backtest if test else evaluate)(q,data)
+def record_research(desk,q,data,test,result,start):
     trace = q.journey or uuid4().hex
     output = {k:v for k,v in result.items() if k not in ("history","trades")}
     if test:
@@ -35,29 +32,7 @@ def clean(value):
 
 def timeline(desk,symbol=None,trace=None,offset=0,limit=150,day=None,inbox=False):
     with desk.paper.transaction() as db:
-        combined=db.query(t.events).union_all(db.query(t.research_events)).subquery()
-        e=combined.c
-        q=select(combined).where(or_(e.source.notin_(("guardian","broker")),~e.position_ref.contains(":"),
-                                         e.position_ref.startswith(desk.guardian.scope+":")))
-        if inbox:
-            q=q.where(e.source!="market",e.action.notin_(("NO_TRADE","Screen rejected","AI connection test")))
-        if day:
-            start=datetime.combine(day,time.min,IST).astimezone(timezone.utc)
-            q=q.where(e.created_at>=start,e.created_at<start+timedelta(days=1))
-        if symbol:
-            q=q.where(e.symbol==symbol)
-        if trace:
-            links=t.journeys.c
-            link_query=db.query(t.journeys)
-            if symbol:
-                link_query=link_query.where(links.symbol==symbol)
-            parent=db.conn.scalar(link_query.with_only_columns(links.parent).where(links.child==trace))
-            if parent:
-                q=q.where(e.position_ref.in_([trace,parent]))
-            else:
-                children=link_query.with_only_columns(links.child).where(links.parent==trace)
-                q=q.where(or_(e.position_ref==trace,e.position_ref.in_(children)))
-        records=db.conn.execute(q.order_by(e.created_at.desc(),e.id.desc()).offset(offset).limit(limit)).mappings()
+        records = timeline_rows(db, desk.guardian.scope, symbol, trace, offset, limit, day, inbox)
         rows=[]
         for r in records:
             at=r.created_at
@@ -120,21 +95,7 @@ def outcomes(desk):
     from collections import defaultdict
     stats=defaultdict(list)
     with desk.paper.transaction() as db:
-        e,l,r=t.events.c,t.journeys.c,t.research_events.c
-        exits=db.query(t.events).where(e.source=="paper",e.pnl.is_not(None)).order_by(e.created_at.desc()).limit(500)
-        records=db.conn.execute(exits).mappings().all()
-        traces={item.position_ref for item in records}
-        if not traces:
-            return {"rows":[],"exits":0,"linked":0}
-        parents={row.child:row.parent for row in db.conn.execute(db.query(t.journeys).where(l.child.in_(traces))).mappings()}
-        entries={row.position_ref:row.created_at for row in db.conn.execute(db.query(t.events).where(
-            e.position_ref.in_(traces),e.source=="paper",e.action.in_(["FILLED · BUY","FILLED · SELL"]))).mappings()}
-        observations=defaultdict(list)
-        if parents:
-            q=db.query(t.research_events).where(r.position_ref.in_(list(parents.values())),
-                 r.source.in_(["ai","research","discovery","market"])).order_by(r.created_at.desc())
-            for row in db.conn.execute(q).mappings():
-                observations[row.position_ref,row.symbol].append(row)
+        records, parents, entries, observations = outcome_rows(db)
         linked=0
         for row in records:
             pnl=Decimal(str(row.pnl))
@@ -172,3 +133,30 @@ def outcomes(desk):
             winRate=f"{sum(v>0 for v in values)/len(values):.1%}",pnl=str(round(sum(values),2)),
             expectancy=str(round(sum(values)/len(values),2)),profitFactor=str(round(gains/losses,2)) if losses else None))
     return {"rows":rows,"exits":len(records),"linked":linked}
+
+
+def record_guardian(db,row,action,**details):
+    key = row["id"]
+    event = dict(module="M5",at=now_ist().isoformat(timespec="seconds"),trace=key,
+                 symbol=row["symbol"],action=action,**details)
+    db.event("guardian",None,key,event)
+    db.log({k:v for k,v in event.items() if k not in ("report","settings")})
+
+
+REQUEST_MODULES = {
+    "/api/v1/market": "M2", "/api/v1/scan": "M2", "/api/v1/quotes": "M1",
+    "/api/v1/signals": "M3", "/api/v1/backtest": "M3", "/api/v1/paper": "M5",
+    "/api/v1/broker/refresh": "M4", "/api/v1/monitor/refresh": "M5",
+    "/api/v1/guardian": "M5",
+}
+
+
+def record_request(desk, path, status, started):
+    """An optional request summary must never turn a committed fill into a failed response."""
+    try:
+        action = path.removeprefix("/api/v1/")
+        desk.paper.record(dict(at=now_ist().isoformat(timespec="seconds"), module=REQUEST_MODULES[path],
+                               action=action, status=status, ms=round((perf_counter()-started)*1000, 1),
+                               requestId=uuid4().hex[:12]))
+    except Exception:
+        return

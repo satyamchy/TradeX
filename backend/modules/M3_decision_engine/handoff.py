@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Protocol
 from uuid import UUID
 
-from modules.M3_decision_engine.schemas import DecisionResult
-from modules.contracts import AnalysisResult, AnalysisStatus, EvaluateTradeRequest
-from app.shared.logging import bind_log_context, reset_log_context
+from schemas.decision_schema import DecisionResult
+from schemas.common_schema import AnalysisResult, AnalysisStatus, EvaluateTradeRequest
+from config.logger import bind_log_context, reset_log_context
 
 
 class AnalysisResultService(Protocol):

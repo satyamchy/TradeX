@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Protocol
 
-from modules.M5_position_monitoring.schemas import ConfirmedOpenPosition
+from schemas.portfolio_schema import ConfirmedOpenPosition
 
 
 class PositionGateway(Protocol):

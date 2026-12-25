@@ -2,10 +2,10 @@
 
 from datetime import datetime
 
-from modules.contracts import ApprovedOrderIntent
-from modules.M3_decision_engine.schemas import StrategyPolicy
-from modules.M5_position_monitoring.schemas import MonitorRules
-from app.trading.nse_session import IST, SQUARE_OFF
+from schemas.common_schema import ApprovedOrderIntent
+from schemas.decision_schema import StrategyPolicy
+from schemas.portfolio_schema import MonitorRules
+from utils.nse_session import IST, SQUARE_OFF
 
 
 def monitor_rules(intent: ApprovedOrderIntent, policy: StrategyPolicy, submitted_at: datetime) -> MonitorRules:

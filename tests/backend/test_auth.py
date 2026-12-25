@@ -10,8 +10,9 @@ import jwt
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-from app.desk.main import app, hosts, origins
-from controller.auth_controller import attempts
+from main import app
+from config.settings import hosts, origins
+from controllers.auth_controller import attempts
 from config.init_db import initialize
 from config.settings import cookie
 from models.accounts import Session
@@ -63,8 +64,8 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(self.c.get(URL+"timeline").json()["read"],[])
 
     def test_discovery_schedule(self):
-        from app.desk.discovery import run_due
-        from app.trading.nse_session import IST
+        from modules.M1_stock_selection.discovery import run_due
+        from utils.nse_session import IST
         from datetime import datetime
         desk=app.state.desks.items[self.owner["id"]]
         self.c.post(URL+"scanner/profiles",json=dict(name="Morning",config={})).raise_for_status()
@@ -83,7 +84,7 @@ class AuthTests(unittest.TestCase):
         cfg=dict(provider="Groq",model="test-model",key=key)
         self.assertNotIn(key,self.c.post(URL+"providers",json=cfg).text)
         request=dict(symbol="DEMO",key=str(uuid4()))
-        with patch("app.desk.research.httpx.post") as send:
+        with patch("modules.M2_tradingagents.analysis.research.httpx.post") as send:
             send.return_value.json.return_value={"choices":[{"message":{"content":"Report "+key}}],"usage":{"total_tokens":10}}
             report=self.c.post(URL+"research",json=request)
             self.assertEqual(report.status_code,200,report.text)
@@ -135,12 +136,12 @@ class AuthTests(unittest.TestCase):
     def test_daily_research_and_delayed_candles(self):
         bars=[dict(time=1740000000+i*86400,open=100+i,close=101+i,high=102+i,low=99+i,volume=1000)
               for i in range(220)]
-        with patch("modules.M3_decision_engine.horizons.daily",return_value=dict(bars=bars,source="Yahoo Finance",fetchedAt="fixture")):
+        with patch("modules.M2_tradingagents.analysis.horizons.daily",return_value=dict(bars=bars,source="Yahoo Finance",fetchedAt="fixture")):
             response=self.c.post(URL+"horizon",json=dict(symbol="TEST",horizon="LONG_TERM"))
             self.assertEqual(response.json()["slow"],200)
-        from app.trading.nse_session import now_ist
+        from utils.nse_session import now_ist
         bars[0]["time"]=int(now_ist().replace(hour=9,minute=15,second=0,microsecond=0).timestamp())-86400
-        with patch("app.desk.scanner.providers.Yahoo.fetch",return_value={"TEST":[bars[0]]}):
+        with patch("modules.M2_tradingagents.analysis.history.Yahoo.fetch",return_value={"TEST":[bars[0]]}):
             response=self.c.post(URL+"market",json=dict(symbol="TEST",source="Yahoo",minutes=5))
             self.assertIn("Yahoo",response.json()["source"])
 
@@ -196,18 +197,18 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(r.status_code,429)
 
     def test_isolation(self):
-        self.enterContext(patch("app.desk.broker.DhanBroker.account",return_value={"status":"Offline"}))
+        self.enterContext(patch("modules.M4_execution.gateways.desk_broker.DhanBroker.account",return_value={"status":"Offline"}))
         trader = self.create("second")
         self.create("observe","VIEWER",dashboard_id=self.owner["id"])
         self.create("blocked","VIEWER")
         self.c.post(URL+"paper",json=dict(wallet="DEMO",action="BUY",quantity=5,key=str(uuid4()))).raise_for_status()
-        with patch("app.desk.broker.DhanBroker.read",return_value={"dhanClientId":"123456"}):
+        with patch("modules.M4_execution.gateways.desk_broker.DhanBroker.read",return_value={"dhanClientId":"123456"}):
             body = dict(client="123456",token="fake-token-value")
             self.c.post(URL+"broker",json=body).raise_for_status()
             self.login("second")
             self.assertEqual(self.c.post(URL+"broker",json={**body,"token":"second-fake-token"}).status_code,409)
             self.assertEqual(self.c.post(URL+"broker",json={**body,"client":"456789"}).status_code,400)
-        with patch("app.desk.broker.DhanBroker.read",return_value={"dhanClientId":"456789"}):
+        with patch("modules.M4_execution.gateways.desk_broker.DhanBroker.read",return_value={"dhanClientId":"456789"}):
             self.assertEqual(self.c.post(URL+"broker",json={**body,"client":"456789"}).status_code,409)
         self.assertEqual(self.c.post(URL+"broker",json={**body,"user_id":self.owner["id"]}).status_code,422)
         self.assertEqual(self.c.get(URL+"users").status_code,403)
@@ -275,9 +276,9 @@ class AuthTests(unittest.TestCase):
 
 
 def fixture_wallet(path):
-    from app.shared.database import create_engine_for_database
+    from config.database import create_engine_for_database
     from models.accounts import Base,User
-    from app.desk.paper import PaperBroker
+    from modules.M3_decision_engine.session.paper import PaperBroker
     from sqlalchemy.pool import NullPool
     engine=create_engine_for_database(path,poolclass=NullPool)
     Base.metadata.create_all(engine)

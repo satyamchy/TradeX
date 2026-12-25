@@ -7,12 +7,13 @@ from typing import Protocol
 from uuid import UUID
 
 from modules.M6_activity.tracking import observed
-from modules.M3_decision_engine.schemas import ExitEvaluationRequest
-from modules.contracts import ExecutionResult
-from modules.M5_position_monitoring.schemas import PositionEvaluation
-from modules.contracts import DecisionResult, DecisionStatus, ExecutionMode
-from app.shared.logging import bind_log_context, reset_log_context
-from modules.M5_position_monitoring.schemas import PositionExitOutcome
+from schemas.decision_schema import ExitEvaluationRequest
+from schemas.common_schema import ExecutionResult
+from schemas.portfolio_schema import PositionEvaluation
+from schemas.common_schema import DecisionResult, DecisionStatus, ExecutionMode
+from modules.M5_position_monitoring.approvals import sale_terms
+from config.logger import bind_log_context, reset_log_context
+from schemas.portfolio_schema import PositionExitOutcome
 
 
 class InvalidExitCandidate(ValueError):
@@ -86,6 +87,14 @@ class PositionExitWorkflow:
             if decision.status is DecisionStatus.SELL_APPROVED:
                 if decision.order_intent is None:
                     raise InvalidExitCandidate("Module 3 approved an exit without a persisted intent")
+                # The legacy workflow has no user grant. Only the desk can approve losses.
+                intent = decision.order_intent
+                price = intent.reference_price or intent.limit_price
+                if intent.quantity != quantity or price is None or evaluation.current_price is None:
+                    raise InvalidExitCandidate("Confirmed exit quantity and pricing required")
+                terms = sale_terms(average_price, quantity, min(price, evaluation.current_price))
+                if Decimal(terms["net"]) < 0:
+                    raise InvalidExitCandidate("Loss exit requires explicit user approval")
                 execution = await self._executions.execute_decision(
                     decision.decision_id,
                     owner_id=owner_id,

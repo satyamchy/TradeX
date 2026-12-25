@@ -6,17 +6,17 @@ from typing import Protocol
 from uuid import UUID
 
 from modules.M6_activity.events import scope
-from modules.contracts import ExecutionResult
-from modules.M5_position_monitoring.schemas import (
+from schemas.common_schema import ExecutionResult
+from schemas.portfolio_schema import (
     MarketObservation,
     MonitorRules,
     PositionMonitorInput,
 )
 from modules.M5_position_monitoring.service import PositionMonitoringServiceProtocol
-from modules.contracts import ApprovedOrderIntent, PositionEvaluation
-from app.shared.identifiers import position_id_for
-from app.shared.logging import bind_log_context, reset_log_context
-from modules.M5_position_monitoring.schemas import ConfirmedOpenPosition
+from schemas.common_schema import ApprovedOrderIntent, PositionEvaluation
+from utils.identifiers import position_id_for
+from config.logger import bind_log_context, reset_log_context
+from schemas.portfolio_schema import ConfirmedOpenPosition
 
 
 class ExecutionServiceProtocol(Protocol):

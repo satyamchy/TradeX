@@ -10,7 +10,7 @@ import re
 from time import perf_counter
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
-from app.shared.logging import request_id_context
+from config.logger import request_id_context
 
 
 _context = ContextVar("trade_activity", default=(None, None, None))

@@ -58,11 +58,11 @@ def pytest_sessionfinish(session):
 
 def serve():
     import uvicorn
-    from app.desk import research
+    from modules.M2_tradingagents.analysis import research
 
     def generate(cfg, prompt, model, tokens):
         assert cfg["provider"] == "Groq" and model == "fixture"
         return dict(report="Synthetic fixture report", tokens=10, estimatedUSD=0)
 
     research.generate = generate
-    uvicorn.run("app.desk.main:app", port=18764)
+    uvicorn.run("main:app", port=18764)

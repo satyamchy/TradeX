@@ -7,9 +7,9 @@ from decimal import Decimal
 from typing import Protocol, Sequence
 
 from modules.M6_activity.tracking import observed
-from modules.M5_position_monitoring.repository import TriggerRepository
-from modules.M5_position_monitoring.schemas import PositionMonitorInput
-from modules.contracts import PositionEvaluation, PositionStatus
+from models.position_trigger_queries import TriggerRepository
+from schemas.portfolio_schema import PositionMonitorInput
+from schemas.common_schema import PositionEvaluation, PositionStatus
 
 
 class PositionMonitoringServiceProtocol(Protocol):

@@ -9,11 +9,11 @@ import os
 import pytest
 import pandas as pd
 
-from app.dhan import DhanAPI, Denied, SingleFlight, operations, search
-from app.dhan.auth import Account, expiry, totp
-from app.dhan.history import History, normalize, ticker, yahoo
-from app.dhan.service import CANDLE_DENIED, check
-from app.trading.nse_session import IST
+from modules.M4_execution.gateways.dhan_service import DhanAPI, Denied, SingleFlight, operations, search
+from modules.M4_execution.gateways.dhan_auth import Account, expiry, totp
+from modules.M2_tradingagents.analysis.history import History, normalize, ticker, yahoo
+from modules.M4_execution.gateways.dhan_service import CANDLE_DENIED, check
+from utils.nse_session import IST
 from models.accounts import UserSettings
 from test_auth import app, authenticated, URL
 
@@ -61,8 +61,8 @@ def test_access_errors(code):
         check({"status":"failure","errorCode":code})
 
 
-@patch("app.dhan.history.now_ist",return_value=NOW)
-@patch("app.desk.scanner.providers.Yahoo.fetch",return_value={"TEST":[candle()]})
+@patch("modules.M2_tradingagents.analysis.history.now_ist",return_value=NOW)
+@patch("modules.M2_tradingagents.analysis.history.Yahoo.fetch",return_value={"TEST":[candle()]})
 def test_fallback_and_strict_mode(fetch,clock):
     broker=Mock()
     broker.history.side_effect = RuntimeError(CANDLE_DENIED)
@@ -116,7 +116,7 @@ def test_yahoo_mapping_timezones_and_missing_rows():
         ticker("XYZ.NS","BSE")
     frame=pd.DataFrame([[10,11,9,10.5,20]],index=pd.to_datetime([STAMP],unit="s",utc=True),
         columns=pd.MultiIndex.from_product([["Open","High","Low","Close","Volume"],["XYZ.BO"]]))
-    with patch("yfinance.download",return_value=frame) as download, patch("app.dhan.history.now_ist",return_value=NOW):
+    with patch("yfinance.download",return_value=frame) as download, patch("modules.M2_tradingagents.analysis.history.now_ist",return_value=NOW):
         assert yahoo(["XYZ"],5,START,END,"BSE")["XYZ"]==[candle()]
         assert download.call_args.kwargs["auto_adjust"] is False
         with pytest.raises(ValueError):
@@ -132,8 +132,8 @@ def test_yahoo_mapping_timezones_and_missing_rows():
 
 def test_manual_start_and_explicit_refresh(tmp_path,monkeypatch):
     monkeypatch.setenv("TRADEX_LEDGER",str(tmp_path/"desk.db"))
-    with patch("app.desk.broker.DhanBroker.account",return_value={"status":"Offline"}) as books, \
-            patch("app.desk.broker.DhanBroker.history") as candles, authenticated(app) as c:
+    with patch("modules.M4_execution.gateways.desk_broker.DhanBroker.account",return_value={"status":"Offline"}) as books, \
+            patch("modules.M4_execution.gateways.desk_broker.DhanBroker.history") as candles, authenticated(app) as c:
         c.get(URL+"snapshot").raise_for_status()
         c.get(URL+"health").raise_for_status()
         books.assert_not_called()
@@ -149,13 +149,13 @@ def test_two_hour_rotation_and_encrypted_restart(tmp_path,monkeypatch):
     with authenticated(app) as c:
         uid=c.get(URL+"auth/me").json()["id"]
         factory=app.state.db
-        from app.desk.broker_repository import save_credentials
+        from modules.M4_execution.connection import save_credentials
         old=token(NOW+timedelta(hours=2))
         new=token(NOW+timedelta(hours=24))
         save_credentials(factory,uid,"111111",old,True)
         account=Account.load(factory,uid)
         assert account.delay(NOW-timedelta(minutes=1))==60
-        with patch("app.dhan.auth.now_ist",return_value=NOW), patch("app.dhan.auth.rotate",
+        with patch("modules.M4_execution.gateways.dhan_auth.now_ist",return_value=NOW), patch("modules.M4_execution.gateways.dhan_auth.rotate",
                 return_value=dict(dhanClientId="111111",accessToken=new)) as renew:
             with ThreadPoolExecutor(2) as pool:
                 list(pool.map(lambda _:account.maintain(),range(2)))
@@ -176,11 +176,11 @@ def test_expired_token_regeneration_and_failure(tmp_path,monkeypatch):
     with authenticated(app) as c:
         uid=c.get(URL+"auth/me").json()["id"]
         factory=app.state.db
-        from app.desk.broker_repository import save_credentials
+        from modules.M4_execution.connection import save_credentials
         old=token(NOW-timedelta(hours=2))
         save_credentials(factory,uid,"222222",old,True)
         account=Account.load(factory,uid)
-        with patch("app.dhan.auth.now_ist",return_value=NOW), patch("app.dhan.auth.rotate",
+        with patch("modules.M4_execution.gateways.dhan_auth.now_ist",return_value=NOW), patch("modules.M4_execution.gateways.dhan_auth.rotate",
                 side_effect=ValueError("do not leak")) as rotate:
             account.maintain()
             account.maintain()
@@ -192,8 +192,8 @@ def test_expired_token_regeneration_and_failure(tmp_path,monkeypatch):
 
 
 def test_generation_is_opt_in():
-    from app.dhan.auth import rotate
-    with patch.dict(os.environ,DHAN_ALLOW_TOTP="false"),patch("app.dhan.auth.HTTPSConnection") as conn:
+    from modules.M4_execution.gateways.dhan_auth import rotate
+    with patch.dict(os.environ,DHAN_ALLOW_TOTP="false"),patch("modules.M4_execution.gateways.dhan_auth.HTTPSConnection") as conn:
         with pytest.raises(Denied):
             rotate("111","example",True)
         conn.assert_not_called()

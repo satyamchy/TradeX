@@ -8,4 +8,4 @@ Recent events displays up to 200 wallet entries. Filter by module, date or actio
 
 Financial history comes from trading_events with source paper. Guardian notifications about the same sale have source guardian and never add a second P&L. activity_logs stores the searchable summaries. ACTIVITY_RETENTION_DAYS defaults to 90. Cleanup runs on a subsequent log write at most once per active desk per day. Set 0 to disable automatic cleanup. It does not delete trading events.
 
-Trace frontend/src/Paper.tsx History, hooks/useAudit.ts, backend/app/desk/analytics.py, paper.py and ledger.py. If totals appear stale, check the streaming indicator, selected wallet, trace filter and whether the position has actually closed.
+Desk activity uses backend/routes/route_trading.py and controllers/trading_controller.py. M6 workspace.py records Guardian and request events. The modular application uses routes/route_activity.py, controllers/activity_controller.py and modules/M6_activity/reports.py. If totals appear stale, check the selected wallet, trace filter and whether the position has closed.

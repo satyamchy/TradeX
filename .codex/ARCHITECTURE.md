@@ -1,9 +1,13 @@
 # TradeX architecture
 
-TradeX is a Python FastAPI/SQLAlchemy backend and React/Vite frontend. `backend/main.py` is the ASGI entry point and composes the authenticated paper desk in `app/desk/main.py`. The older modular composition root remains available through `app/application.py` for analysis/paper pipeline consumers.
+Run .\.venv\Scripts\python.exe -m config.run from backend/. The React/Vite client calls main:app. main.py owns FastAPI construction, middleware registration, lifespan selection and the final frontend/dist mount. create_app selects one isolated profile. Only desk is public.
 
-The request path is Routes → Controllers → Services/domain modules → repositories/database → shared utilities. Desk routes live in `backend/routes`; controllers in `backend/controller`; reusable services are under `backend/app/desk`, `app/command`, `app/dhan`, and `modules`. SQLAlchemy metadata and migrations are under `backend/models` and `backend/config`.
+Follow routes/route_<area>.py to controllers/<area>_controller.py to modules/M1 through M6 and models/. Keep HTTP binding in routes, orchestration in controllers, Pydantic validation in schemas/<area>_schema.py and ORM declarations and queries in models. Group shared pure helpers in utils. Keep settings, authentication, database factories, middleware and scheduler wiring in config. Only config/settings.py loads dotenv. Keep upgrades in migrations and the existing initialization tools.
+
+Use snake_case files and functions, PascalCase classes and explicit imports. Jobs reuse services directly. Services must never import HTTP controllers. Preserve user scoping, IST timestamps, signed authentication and transaction boundaries. Keep secrets out of logs. Verify boundaries with tests/backend/test_architecture.py and compare generated OpenAPI after route changes.
 
 The frontend is a Vite React TypeScript command dashboard. It uses explicit user actions for market fetches, cached query state, and explicit stream activation. Live order execution is disabled unless all server-side safeguards authorize it.
 
 Conventions: keep secrets in environment variables, use timezone-aware IST timestamps, preserve user-scoped foreign keys, route broker access through the Dhan service, and update `.codex` documentation when boundaries change.
+
+The trading controller coordinates M4 book refresh, M5 Guardian synchronization and M6 reporting. It runs desk strategy evaluation and passes completed results to M6. Modular activity controllers validate account and date filters before querying M6. See [Dhan integration](DHAN_API.md).

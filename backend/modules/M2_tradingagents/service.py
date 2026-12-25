@@ -32,8 +32,8 @@ from . import dhan_data
 from .errors import describe, is_transient, redact
 from .extract import build_research, map_rating, text
 from .knowledge import AGENT_ID, FileKnowledgeProvider, KnowledgeDoc, KnowledgeError, KnowledgeProvider, render_block
-from .profiles import Profile, get_profile
-from .schemas import (
+from config.analysis_profiles import Profile, get_profile
+from schemas.analysis_schema import (
     AnalysisError,
     AnalysisRequest,
     AnalysisResponse,
@@ -44,9 +44,9 @@ from .schemas import (
     failed_stub_fields,
     ist_today,
 )
-from .settings import M2Settings
+from config.analysis_settings import M2Settings
 from .usage import reported_usage
-from .tickers import base_symbol, exchange_of, is_indian
+from utils.tickers import base_symbol, exchange_of, is_indian
 
 _DHAN_ID_RE = re.compile(r"^[0-9]{1,12}$")
 

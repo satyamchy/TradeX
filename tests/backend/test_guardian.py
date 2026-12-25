@@ -9,14 +9,15 @@ from unittest.mock import Mock,patch
 from uuid import uuid4
 
 from test_auth import authenticated, fixture_wallet
-from app.desk.main import app
-from app.desk.broker import DhanBroker
-from app.desk.risk import sale_terms,validate_sale
-from app.trading.nse_session import now_ist
-from modules.M5_position_monitoring.agents.position_guardian import store,tools
-from modules.M5_position_monitoring.agents.position_guardian.config import Config
-from modules.M5_position_monitoring.agents.position_guardian.schemas import Command
-from modules.M5_position_monitoring.agents.position_guardian.service import GuardianService
+from main import app
+from modules.M4_execution.gateways.desk_broker import DhanBroker
+from modules.M5_position_monitoring.approvals import sale_terms, validate_sale
+from utils.nse_session import now_ist
+from models import guardian as store
+from modules.M5_position_monitoring.guardian import evidence as tools
+from config.guardian import Config
+from schemas.guardian_schema import Command
+from modules.M5_position_monitoring.guardian.service import GuardianService
 
 
 def books(mark=110,qty=10):
@@ -72,7 +73,7 @@ class GuardianTests(TestCase):
 
     def test_equal_clock_approval_order(self):
         from datetime import datetime, timezone
-        with patch("app.desk.ledger.datetime") as clock:
+        with patch("models.ledger.datetime") as clock:
             clock.now.return_value=datetime.now(timezone.utc)
             self.send("sell",quantity=2,limit="100.10")
             self.send("approve",approval=self.row()["approval"]["id"])
@@ -207,9 +208,9 @@ class GuardianTests(TestCase):
             self.assertEqual(c.get(url+"/history",params={"position":item["id"]}).json()["rows"][0]["quantity"],2)
 
     def test_legacy_manual_and_emergency_gate(self):
-        from app.desk.router import Command as DeskCommand
-        from app.desk.market import studies,aggregate,sample
-        from app.desk.router import Query
+        from schemas.trading_schema import Command as DeskCommand
+        from modules.M2_tradingagents.analysis.market import studies,aggregate,sample
+        from schemas.market_schema import Query
         from datetime import date
         bars=studies(aggregate(sample(date(2026,1,5),date(2026,1,6)),5,2e9))
         def submit(action):
@@ -225,8 +226,9 @@ class GuardianTests(TestCase):
         self.assertEqual(self.paper.snapshot("DEMO")["mode"],"Paused")
 
     def test_pending_guardian_prevents_trading_page_override(self):
-        from app.desk.router import Command as DeskCommand,Query
-        from app.desk.market import studies,aggregate,sample
+        from schemas.trading_schema import Command as DeskCommand
+        from schemas.market_schema import Query
+        from modules.M2_tradingagents.analysis.market import studies,aggregate,sample
         from datetime import date
         bars=studies(aggregate(sample(date(2026,1,5),date(2026,1,6)),5,2e9))
         def submit(action):

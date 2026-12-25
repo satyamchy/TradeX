@@ -8,7 +8,7 @@ import pytest
 
 from modules.M2_tradingagents import dhan_data
 from modules.M2_tradingagents.dhan_data import DhanHistoricalClient
-from modules.M2_tradingagents.schemas import AnalysisRequest
+from schemas.analysis_schema import AnalysisRequest
 from modules.M2_tradingagents.service import TradingAgentsService
 
 from tradingagents.dataflows import router

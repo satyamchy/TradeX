@@ -8,22 +8,28 @@
 
 ## Current implementation
 
+M4 owns SDK, authentication and HTTP transport in [gateways](../backend/modules/M4_execution/gateways/). Use the gateways directly within M4. The old import aliases were removed. M4 connection.py coordinates desk authentication and models/broker_account.py stores credential metadata. Provider selection and normalization stay in modules/M2_tradingagents/analysis/history.py. M2 retains frame validation, throttling, retries and fixture injection. M4 daily_candles resolves credentials and sends each historical read.
+
+The command service checks authorization, risk and exposure and commits a sent intent before M4 submit_ioc. It then reconciles by correlation ID. The modular dispatcher allows only named SDK operations. Order modification remains reference-only.
+
+Guardian analysis with usable intraday evidence may request the prior year of daily bars through the market service. DEMO skips this read. Missing daily history leaves the optional 200-session average unavailable. Advice cannot authorize trades.
+
 Paths below are relative to the repository root. The registry uses **Implemented** for a located call, **Partial** for narrower or legacy coverage and **Read adapter** for shared JSON reads and **Future** for registry-only contracts. A call site does not establish broker acceptance, current entitlement, UI availability or production readiness. The ZIP's `call` names are OpenAPI operation IDs, not importable TradeX functions.
 
 | Area | Existing entry points and actual behavior |
 |---|---|
-| Dashboard authentication | [broker_service.connect(factory, uid, body)](../backend/app/desk/broker_service.py) calls `get_fund_limits` and compares `dhanClientId`. [save_credentials](../backend/app/desk/broker_repository.py) locks the settings row, fingerprints the ID and token and encrypts both via [shared security](../backend/app/shared/security.py). The desk uses user-supplied credentials. App login and Dhan authorization are separate. |
-| Broker reads | [DhanBroker(client, token)](../backend/app/desk/broker.py) builds the SDK session. `read(method, *args)` unwraps SDK success and classifies some failures. `account()` retrieves funds and four books, then may add quotes and page 0 of recent trade history for holdings. It is a multi-call operation. `resolve(symbol)` caches the NSE equity master for six hours. `history(symbol, start, end)` requests one-minute bars. `quotes(symbols)` uses full quotes. |
-| Research | [Market](../backend/app/desk/market.py) delegates real history to [History.read](../backend/app/dhan/history.py). AUTO defaults to Dhan then Yahoo on denial. Query accepts NSE/BSE, minutes 1/5/15/25/30/60 or 1440 daily, inclusive start/end and refresh. DEMO is synthetic. |
+| Dashboard authentication | [connection.connect(factory, uid, body)](../backend/modules/M4_execution/connection.py) calls `get_fund_limits` and compares `dhanClientId`. [save_credentials](../backend/models/broker_account.py) locks the settings row, fingerprints the ID and token and encrypts both via [shared security](../backend/utils/encryption.py). The desk uses user-supplied credentials. App login and Dhan authorization are separate. |
+| Broker reads | [DhanBroker(client, token)](../backend/modules/M4_execution/gateways/desk_broker.py) builds the SDK session. `read(method, *args)` unwraps SDK success and classifies some failures. `account()` retrieves funds and four books, then may add quotes and page 0 of recent trade history for holdings. It is a multi-call operation. `resolve(symbol)` caches the NSE equity master for six hours. `history(symbol, start, end)` requests one-minute bars. `quotes(symbols)` uses full quotes. |
+| Research | [Market](../backend/modules/M2_tradingagents/analysis/market.py) delegates real history to [History.read](../backend/modules/M2_tradingagents/analysis/history.py). AUTO defaults to Dhan then Yahoo on denial. Query accepts NSE/BSE, minutes 1/5/15/25/30/60 or 1440 daily, inclusive start/end and refresh. DEMO is synthetic. |
 
-| Discovery and screening | [LocalNseInstrumentResolver.resolve(symbol, exchange)](../backend/modules/M1_stock_selection/instrument_master.py) handles local mapping. The [scanner](../backend/app/desk/scanner/service.py) selects [Dhan or Yahoo providers](../backend/app/desk/scanner/providers.py), a bounded manual cache and [local indicators](../backend/app/desk/scanner/indicators.py). [Profile](../backend/app/desk/scanner/models.py) defaults to AUTO and supports 5/15 minutes. `AUTOMATIC` describes universe selection. It does not select fallback. Yahoo downloads one month with `.NS` or `^NSEI`. |
+| Discovery and screening | [LocalNseInstrumentResolver.resolve(symbol, exchange)](../backend/modules/M1_stock_selection/instrument_master.py) handles local mapping. The [scanner](../backend/modules/M1_stock_selection/scanner/service.py) selects [Dhan or Yahoo providers](../backend/modules/M1_stock_selection/scanner/providers.py), a bounded manual cache and [local indicators](../backend/modules/M1_stock_selection/scanner/indicators.py). [Profile](../backend/schemas/discovery_schema.py) defaults to AUTO and supports 5/15 minutes. `AUTOMATIC` describes universe selection. It does not select fallback. Yahoo downloads one month with `.NS` or `^NSEI`. |
 | Daily analysis | [M2 dhan_data.py](../backend/modules/M2_tradingagents/dhan_data.py) has `DhanPlan`, `DhanHistoricalClient.daily(plan, from_date, to_exclusive)`, `get_daily_frame(plan, as_of_date)` and per-run accounting. [M2 routing](../backend/modules/M2_tradingagents/service.py) supports optional Yahoo fallback for a broader set of failures. This is independent of the desk and its intraday errors. |
-| Execution | [Command sessions](../backend/app/command/session_service.py) check explicit authorization. [live_service.ready, dispatch and reconcile](../backend/app/command/live_service.py) check deployment, account, hours, exposure, limits and order state. The path persists a sent intent before an NSE equity `INTRADAY LIMIT IOC` call, then looks up its correlation ID. [analysis_service.evaluate](../backend/app/command/analysis_service.py) evaluates supplied inputs. |
-| Separate execution gateway | [M4 dhan_gateway](../backend/modules/M4_execution/gateways/dhan_gateway.py) also has async balance, books, order lookup, cancel, market and stop-market helpers, `security_master`, `resolve_security_id`, `quote_prices` and `fetch_intraday_candles(symbol, security_id, creds=None)`. The latter requests 15 minutes with both dates set to today. [app/broker/dhan_gateway.py](../backend/app/broker/dhan_gateway.py) aliases M4. Preserve the [trading gateway](../backend/modules/M4_execution/gateways/trading_gateway.py) paper boundary. |
-| Renewal | [Account](../backend/app/dhan/auth.py) owns startup checks and the two-hour deadline for linked Web tokens. Encrypted metadata lives in user settings. Legacy renewal helpers delegate to this manager. |
-| Background activity | [desk.main](../backend/app/desk/main.py) schedules credential maintenance only. [useDesk](../frontend/src/hooks/useDesk.ts) streams local snapshots on demand. Command cycles, broker refresh and simulated monitoring are separate explicit actions. |
+| Execution | [Command sessions](../backend/modules/M3_decision_engine/session/trading.py) check explicit authorization. [live_service.ready, dispatch and reconcile](../backend/modules/M3_decision_engine/session/live.py) check deployment, account, hours, exposure, limits and order state. The path persists a sent intent before an NSE equity `INTRADAY LIMIT IOC` call, then looks up its correlation ID. [analysis_service.evaluate](../backend/modules/M3_decision_engine/session/evaluation.py) evaluates supplied inputs. |
+| Separate execution gateway | [M4 dhan_gateway](../backend/modules/M4_execution/gateways/dhan_gateway.py) also has async balance, books, order lookup, cancel, market and stop-market helpers, `security_master`, `resolve_security_id`, `quote_prices` and `fetch_intraday_candles(symbol, security_id, creds=None)`. The latter requests 15 minutes with both dates set to today. [modules/M4_execution/gateways/dhan_gateway.py](../backend/modules/M4_execution/gateways/dhan_gateway.py) aliases M4. Preserve the [trading gateway](../backend/modules/M4_execution/gateways/trading_gateway.py) paper boundary. |
+| Renewal | [Account](../backend/modules/M4_execution/gateways/dhan_auth.py) owns startup checks and the two-hour deadline for linked Web tokens. Encrypted metadata lives in user settings. Legacy renewal helpers delegate to this manager. |
+| Background activity | [desk.main](../backend/main.py) schedules credential maintenance only. [useDesk](../frontend/src/hooks/useDesk.ts) streams local snapshots on demand. Command cycles, broker refresh and simulated monitoring are separate explicit actions. |
 
-[Settings](../backend/app/shared/config.py) default to `TRADING_MODE=paper` and `LIVE_TRADING_ENABLED=false`. The live gate checks production, live mode and the enable flag together. The command path additionally checks `DHAN_LIVE_READY`, explicit session consent and date-bound authorization. Do not infer that every gateway has identical checks or that a paper-only screen makes the backend read-only.
+[Settings](../backend/config/settings.py) default to `TRADING_MODE=paper` and `LIVE_TRADING_ENABLED=false`. The live gate checks production, live mode and the enable flag together. The command path additionally checks `DHAN_LIVE_READY`, explicit session consent and date-bound authorization. Do not infer that every gateway has identical checks or that a paper-only screen makes the backend read-only.
 
 **Dependencies.** [Dashboard requirements](../backend/requirements-api.txt) pin `dhanhq==2.0.2` and include FastAPI, Pydantic settings, SQLAlchemy, cryptography, httpx, tzdata, websockets and yfinance. [Full requirements](../backend/requirements.txt) add pandas, requests and analysis dependencies. TradeX constructs `dhanhq(client, token)` in its pinned SDK. Dhan's newer examples use `DhanContext`. Verify the installed interface before adapting examples. Process clients read `DHAN_CLIENT_ID` and `DHAN_ACCESS_TOKEN`, while the ZIP helper uses `DHAN_TOKEN`. Never copy one account's process credentials into another user's desk.
 
@@ -33,7 +39,7 @@ From the backend Python environment, inject a fake SDK and stub symbol resolutio
 
 ```python
 from unittest.mock import Mock, patch
-from app.desk.broker import DhanBroker
+from modules.M4_execution.gateways.desk_broker import DhanBroker
 
 broker = DhanBroker()
 broker.sdk = Mock(NSE="NSE_EQ")
@@ -55,7 +61,7 @@ From backend, use the current authenticated desk. These are explicit reads. Keep
 
 ```python
 from datetime import date
-from app.dhan import search
+from modules.M4_execution.gateways.dhan_service import search
 matches = search("marketfeed POST")
 def research_snapshot(desk):
     return desk.market.history.read("TCS", date(2026, 11, 9), date(2026, 11, 13),
@@ -64,7 +70,7 @@ def last_price(desk, security_id):
     return desk.market.broker.api.read("getLTP", body={"NSE_EQ": [int(security_id)]}, refresh=True)
 ```
 
-[Operations](../backend/app/dhan/operations.json) indexes 71 contracts. [DhanAPI.read](../backend/app/dhan/service.py) accepts an allowlisted ID and optional path, query, body and refresh keywords. Each instance must belong to one account. It returns parsed JSON. Use refresh=True for current risk checks. Generic reads support the contracts marked **Read adapter** without dedicated UI or live verification. Dedicated order paths retain their own safeguards. Other mutations, broker feeds and webhook receivers remain reference-only. Local workspace streaming is separate.
+[Operations](../backend/modules/M4_execution/gateways/operations.json) indexes 71 contracts. [DhanAPI.read](../backend/modules/M4_execution/gateways/dhan_service.py) accepts an allowlisted ID and optional path, query, body and refresh keywords. Each instance must belong to one account. It returns parsed JSON. Use refresh=True for current risk checks. Generic reads support the contracts marked **Read adapter** without dedicated UI or live verification. Dedicated order paths retain their own safeguards. Other mutations, broker feeds and webhook receivers remain reference-only. Local workspace streaming is separate.
 
 ## Service design
 
@@ -1422,7 +1428,7 @@ call(
 
 #### getFundLimits
 
-**Get Fund Limits** · **Implemented** via broker_service.connect, DhanBroker.account and M4 get_available_balance_inr · Sandbox listed
+**Get Fund Limits** · **Implemented** via connection.connect, DhanBroker.account and M4 get_available_balance_inr · Sandbox listed
 
 `GET https://api.dhan.co/v2/fundlimit`
 

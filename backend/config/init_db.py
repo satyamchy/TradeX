@@ -5,9 +5,9 @@ from config.database import connect
 from models import trading  # noqa: F401 - register desk tables
 from config.settings import validate
 from models.accounts import Base, User
-from config.desk_migration import upgrade
-from schemas.accounts import Create
-from app.shared.security import hash_password
+from migrations.desk import upgrade
+from schemas.auth_schema import Create
+from config.auth import hash_password
 
 
 def migrate_accounts(engine):
@@ -75,7 +75,7 @@ def initialize(factory):
 
 
 if __name__ == "__main__":
-    from app.desk.worker import single_worker, LedgerBusy
+    from config.worker import single_worker, LedgerBusy
     factory = connect()
     try:
         with single_worker(factory.kw["bind"]):

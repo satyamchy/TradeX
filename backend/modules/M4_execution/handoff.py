@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Protocol
 from uuid import UUID
 
-from modules.M3_decision_engine.schemas import DecisionResult
-from modules.M4_execution.schemas import ExecutionResult
+from schemas.decision_schema import DecisionResult
+from schemas.execution_schema import ExecutionResult
 from modules.M4_execution.service import ExecutionServiceProtocol
-from modules.contracts import DecisionStatus, ExecutionMode, ExecutionRequest
-from app.shared.logging import bind_log_context, reset_log_context
+from schemas.common_schema import DecisionStatus, ExecutionMode, ExecutionRequest
+from config.logger import bind_log_context, reset_log_context
 
 
 class DecisionNotExecutable(ValueError):

@@ -12,8 +12,8 @@ from uuid import UUID, uuid5
 
 from modules.M6_activity.events import emit
 from modules.M6_activity.tracking import observed
-from modules.M3_decision_engine.repository import DecisionRepository
-from modules.M3_decision_engine.schemas import (
+from models.decision_queries import DecisionRepository
+from schemas.decision_schema import (
     AccountRiskSnapshot,
     DecisionEvaluationContext,
     DecisionResult,
@@ -23,7 +23,7 @@ from modules.M3_decision_engine.schemas import (
     MarketSnapshot,
     StrategyPolicy,
 )
-from modules.contracts import (
+from schemas.common_schema import (
     AnalysisDirection,
     AnalysisResult,
     AnalysisStatus,
@@ -32,7 +32,7 @@ from modules.contracts import (
     OrderSide,
     OrderType,
 )
-from app.shared.identifiers import position_id_for
+from utils.identifiers import position_id_for
 
 _INTENT_NAMESPACE = UUID("b24202c8-39c2-4d56-a4d0-df7e6c8f89af")
 

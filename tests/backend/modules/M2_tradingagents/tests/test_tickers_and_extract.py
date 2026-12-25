@@ -2,7 +2,7 @@ import pytest
 
 from modules.M2_tradingagents.errors import describe, is_transient, redact
 from modules.M2_tradingagents.extract import build_research, map_rating
-from modules.M2_tradingagents.tickers import base_symbol, to_yahoo_ticker
+from utils.tickers import base_symbol, to_yahoo_ticker
 
 from .conftest import good_state
 

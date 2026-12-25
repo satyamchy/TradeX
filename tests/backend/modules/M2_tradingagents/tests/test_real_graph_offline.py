@@ -11,7 +11,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 
-from modules.M2_tradingagents.schemas import AnalysisRequest
+from schemas.analysis_schema import AnalysisRequest
 from modules.M2_tradingagents.service import TradingAgentsService
 
 from tradingagents.agents import context

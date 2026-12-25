@@ -1,77 +1,101 @@
-"""One stock through Module 2. Prints the AnalysisResponse JSON for Module 3.
-
-Run from the backend folder with the project virtualenv (not global Python):
-
-    .venv\\Scripts\\activate
-    python main.py RELIANCE
-    python main.py RELIANCE --profile INTRADAY
-
-Preflight:  python -m modules.M2_tradingagents doctor
-
-This file does not build the TradingAgents graph. analyze_stock does that.
-"""
-
+"""Public ASGI entry point. Optional API profiles never share a router or lifespan."""
 from __future__ import annotations
 
-import argparse
-import sys
-from pathlib import Path
+from typing import TYPE_CHECKING, Literal
 
-if __name__ != "__main__":
-    from app.desk.main import app as app
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from config import middleware
+from config.settings import ROOT, hosts, origins, settings
+from routes import register_desk, register_pipeline
 
-def _check_runtime() -> None:
-    """Fail fast when global Python has a broken LangGraph install."""
-    try:
-        from langgraph.prebuilt import InjectedState  # noqa: F401
-    except ImportError as exc:
-        backend = Path(__file__).resolve().parent
-        venv_py = backend / ".venv" / "Scripts" / "python.exe"
-        in_venv = sys.prefix != sys.base_prefix
-        print(f"ERROR: {exc}", file=sys.stderr)
-        print(f"       Python: {sys.executable}", file=sys.stderr)
-        if not in_venv:
-            print(
-                "       You are not using backend/.venv. Global site-packages often break "
-                'langgraph.prebuilt ("unknown location").',
-                file=sys.stderr,
-            )
-        if venv_py.is_file():
-            print(f"       Try:  {venv_py} main.py RELIANCE", file=sys.stderr)
-        print(
-            "       Or:  .venv\\Scripts\\activate  then  pip install -r requirements.txt",
-            file=sys.stderr,
-        )
-        print("       Then:  python -m modules.M2_tradingagents doctor", file=sys.stderr)
-        raise SystemExit(2) from exc
+if TYPE_CHECKING:
+    from config.pipeline_composition import PaperProviderFactories
+    from modules.M2_tradingagents.analysis.providers import AnalysisProvider
 
 
-def main(argv: list[str] | None = None) -> int:
-    from modules.M2_tradingagents import analyze_stock
-    from modules.M2_tradingagents.profiles import PROFILES
-    parser = argparse.ArgumentParser(prog="python main.py", description=__doc__)
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("symbol", nargs="?", help="one stock, e.g. RELIANCE")
-    source.add_argument("--seed", type=Path, help="path to a JSON stock candidate")
-    parser.add_argument("--profile", choices=sorted(PROFILES))
-    parser.add_argument("--exchange", default="NSE", help="NSE (default) or BSE")
-    args = parser.parse_args(argv)
-    if args.seed:
-        from modules.M2_tradingagents.analysis.manual_seed import ManualStockSeed
-
-        try:
-            seed = ManualStockSeed.model_validate_json(args.seed.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError) as exc:
-            parser.error(str(exc))
-        stock = seed.model_dump()
+def create_app(
+    profile: Literal["desk", "pipeline", "m2"] = "desk",
+    *,
+    analysis_provider: AnalysisProvider | None = None,
+    paper_provider_factories: PaperProviderFactories | None = None,
+) -> FastAPI:
+    """Select exactly one API surface. The public deployment always selects desk."""
+    if profile == "desk":
+        from config.scheduler import lifespan
+        options = dict(title="TradeX", lifespan=lifespan, openapi_url=None)
+    elif profile == "pipeline":
+        from config.logger import configure_logging
+        from config.pipeline_runtime import module_lifespan
+        configure_logging()
+        options = dict(title="TradeX API", version="3.1.0", debug=settings.app_debug,
+                       lifespan=module_lifespan(analysis_provider, paper_provider_factories))
+    elif profile == "m2":
+        options = {}
     else:
-        stock = {"symbol": args.symbol, "exchange": args.exchange}
-    _check_runtime()
-    result = analyze_stock(**stock, analysis_profile=args.profile or ("INTRADAY_LIGHT" if args.seed else "INTRADAY"))
-    print(result.model_dump_json(indent=2))
-    return 0 if result.status != "FAILED" else 1
+        raise ValueError("Unknown API profile")
+
+    application = FastAPI(**options)
+    if profile == "desk":
+        application.add_exception_handler(RequestValidationError, middleware.invalid)
+        application.middleware("http")(middleware.audit)
+        application.middleware("http")(middleware.guard)
+        application.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=True,
+                                   allow_methods=["GET", "POST"], allow_headers=["Content-Type", "X-TradeX"])
+        application.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
+        register_desk(application)
+        preserve_command_names(application)
+        dist = ROOT.parent / "frontend/dist"
+        if dist.exists():
+            application.mount("/", StaticFiles(directory=dist, html=True))
+    elif profile == "pipeline":
+        application.add_middleware(SessionMiddleware, secret_key=settings.session_secret,
+                                   session_cookie="tradex_session", same_site="lax",
+                                   https_only=settings.app_env.strip().lower() == "production")
+        application.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_origin],
+                                   allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+        application.middleware("http")(middleware.request_context)
+        register_pipeline(application, settings.api_version_prefix)
+    else:
+        from routes.route_m2 import create_router
+        application.include_router(create_router())
+    return application
+
+
+def preserve_command_names(app):
+    """Keep generated client references stable after moving three Command schemas."""
+    generate = app.openapi
+    aliases = {
+        "schemas__command_schema__Command": "app__command__schemas__Command",
+        "schemas__guardian_schema__Command": "modules__M5_position_monitoring__agents__position_guardian__schemas__Command",
+        "schemas__trading_schema__Command": "routes__route_paper__Command",
+    }
+
+    def openapi():
+        spec = generate()
+        components = spec["components"]["schemas"]
+        for key, original in aliases.items():
+            if key in components:
+                components[original] = components.pop(key)
+        for path in ("command", "guardian", "paper"):
+            body = spec["paths"]["/api/v1/" + path]["post"]["requestBody"]
+            schema = body["content"]["application/json"]["schema"]
+            key = schema["$ref"].split("/")[-1]
+            if key in aliases:
+                schema["$ref"] = "#/components/schemas/" + aliases[key]
+        return spec
+
+    app.openapi = openapi
 
 
 if __name__ == "__main__":
+    from modules.M2_tradingagents.analysis.cli import main
+
     raise SystemExit(main())
+else:
+    app = create_app()

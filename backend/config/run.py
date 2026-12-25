@@ -1,6 +1,6 @@
 """Run the local paper desk with backend/.env settings."""
 import uvicorn
-from app.shared.config import settings
+from config.settings import settings
 
 if __name__ == "__main__":
     import socket

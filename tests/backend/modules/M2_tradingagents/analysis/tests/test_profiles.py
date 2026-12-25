@@ -1,8 +1,8 @@
 import pytest
 
 from modules.M2_tradingagents.analysis.profiles import AnalysisProfileRegistry, UnknownAnalysisProfile
-from modules.M2_tradingagents.analysis.schemas import AnalysisProfile
-from app.shared.contracts import AnalysisHorizon
+from schemas.analysis_run_schema import AnalysisProfile
+from schemas.common_schema import AnalysisHorizon
 
 
 def test_default_profiles_are_versioned_and_use_only_tagged_analysts():

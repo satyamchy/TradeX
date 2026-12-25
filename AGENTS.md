@@ -8,3 +8,12 @@ Read [the Dhan API reference](.codex/DHAN_API.md) **before modifying any broker,
 - Keep `.codex/DHAN_API.md` synchronized in the same change when interfaces, dependencies, provider behavior, safeguards or integration status change. Link to it from other documents instead of maintaining a second endpoint catalog.
 - Keep credentials out of Git, logs and client bundles. Use mocks and offline fixtures for development and tests. Never submit real orders during development or testing.
 - Keep live execution disabled by default and require explicit authorization. A valid token, a research result or an example request grants no trading authority.
+
+## Backend ownership
+
+Read the relevant .codex architecture documents before architectural changes. Follow the established layout under backend/. Keep main.py as the shared application root. Avoid additional roots unless required.
+
+- Keep application Pydantic schemas in schemas/, database models and queries in models/, API routes in routes/, controllers in controllers/ and configuration in config/.
+- Place business logic in the responsible M1 through M6 module. All Dhan communication belongs in M4. Jobs call services directly.
+- Reuse existing functions before introducing abstractions. Avoid unrelated changes and unnecessary dependencies.
+- Run the relevant regression and architecture tests after changes. Run backend/.venv/Scripts/python.exe tests/regression.py backend from the repository root for the backend suite.

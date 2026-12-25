@@ -7,8 +7,8 @@ from decimal import Decimal
 from typing import Protocol
 
 from modules.M6_activity.tracking import observed
-from modules.M4_execution.schemas import BrokerOrderUpdate
-from modules.contracts import ApprovedOrderIntent, ExecutionMode, ExecutionResult
+from schemas.execution_schema import BrokerOrderUpdate
+from schemas.common_schema import ApprovedOrderIntent, ExecutionMode, ExecutionResult
 
 
 class TradingGatewayPort(Protocol):

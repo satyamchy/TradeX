@@ -20,11 +20,12 @@ The token (``DHAN_ACCESS_TOKEN``) and ``DHAN_CLIENT_ID`` are read from the envir
 from __future__ import annotations
 
 from modules.M6_activity.events import operation
+from modules.M4_execution.gateways.dhan_service import daily_candles
 
 import functools
 import importlib
 import logging
-import os
+from config.settings import process_credentials
 import threading
 import time
 from dataclasses import asdict, dataclass, field
@@ -33,7 +34,7 @@ from datetime import date
 import pandas as pd
 
 from .errors import redact
-from .settings import DEFAULT_DHAN_BASE_URL
+from config.analysis_settings import DEFAULT_DHAN_BASE_URL
 
 logger = logging.getLogger("m2_tradingagents")
 
@@ -48,7 +49,7 @@ _ROUTED_MODULES = (                                   # every place upstream bin
     "tradingagents.dataflows.vendors.yahoo.snapshot",
 )
 
-# Replaced in tests; created lazily so importing this module needs no network library.
+# Optional offline session injected by the analysis fixtures.
 _SESSION = None
 
 
@@ -95,12 +96,12 @@ class DhanPlan:
 
 
 def has_credentials() -> bool:
-    return bool(os.getenv("DHAN_ACCESS_TOKEN"))
+    return bool(process_credentials()[1])
 
 
 def _scrub(text: str) -> str:
     """Remove the token (and anything that looks like a secret) from text before it is shown."""
-    token = os.getenv("DHAN_ACCESS_TOKEN")
+    token = process_credentials()[1]
     if token:
         text = text.replace(token, "[REDACTED]")
     return redact(text)
@@ -110,15 +111,6 @@ def _scrub(text: str) -> str:
 
 _THROTTLE_LOCK = threading.Lock()
 _LAST_CALL = [0.0]
-
-
-def _http_session():
-    global _SESSION
-    if _SESSION is None:
-        import requests
-
-        _SESSION = requests.Session()
-    return _SESSION
 
 
 class DhanHistoricalClient:
@@ -131,26 +123,6 @@ class DhanHistoricalClient:
 
     def daily(self, plan: DhanPlan, from_date: date, to_exclusive: date) -> pd.DataFrame:
         """Daily OHLCV from ``from_date`` up to (NOT including) ``to_exclusive``."""
-        token = os.getenv("DHAN_ACCESS_TOKEN")
-        from app.dhan.auth import current_pair
-        try:
-            _, token = current_pair(os.getenv("DHAN_CLIENT_ID"), token)
-        except PermissionError:
-            raise DhanNotConfigured("Dhan authentication unavailable") from None
-        if not token:
-            raise DhanNotConfigured("DHAN_ACCESS_TOKEN is not set")
-        headers = {"access-token": token, "Content-Type": "application/json", "Accept": "application/json"}
-        client_id = os.getenv("DHAN_CLIENT_ID")
-        if client_id:
-            headers["client-id"] = client_id
-        body = {
-            "securityId": str(plan.security_id), "exchangeSegment": plan.exchange_segment,
-            "instrument": "EQUITY", "expiryCode": 0, "oi": False,
-            "fromDate": from_date.isoformat(), "toDate": to_exclusive.isoformat(),
-        }
-        url = f"{plan.base_url.rstrip('/')}/charts/historical"
-        session = self._session or _http_session()
-
         last: DhanError | None = None
         for attempt in range(_ATTEMPTS):
             if attempt:
@@ -158,10 +130,12 @@ class DhanHistoricalClient:
             self._throttle()
             try:
                 with operation("M2", "api_call", provider="dhan", method="historical_candles", attempt=attempt + 1) as activity:
-                    response = session.post(url, json=body, headers=headers, timeout=plan.timeout)
+                    response = daily_candles(self._session or _SESSION, plan, from_date, to_exclusive)
                     activity["http_status"] = response.status_code
                     if response.status_code != 200:
                         activity["error"] = "HTTP_FAILURE"
+            except PermissionError:
+                raise DhanNotConfigured("Dhan authentication unavailable") from None
             except Exception as exc:  # noqa: BLE001 - requests raises many network error types
                 last = DhanUnavailable(f"network error: {type(exc).__name__}")
                 continue

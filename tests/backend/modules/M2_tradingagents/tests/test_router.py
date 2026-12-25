@@ -6,7 +6,7 @@ pytest.importorskip("httpx")
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from modules.M2_tradingagents.router import create_router  # noqa: E402
+from routes.route_m2 import create_router  # noqa: E402
 
 
 @pytest.fixture

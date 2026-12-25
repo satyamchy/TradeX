@@ -6,13 +6,13 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import select
 
-from modules.M2_tradingagents.jobs.models import AnalysisJobRecord
+from models.analysis_job import AnalysisJobRecord
 from modules.M2_tradingagents.analysis.providers import (
     PermanentProviderFailure,
     TransientProviderFailure,
 )
-from modules.M2_tradingagents.analysis.repository import AnalysisRunRecord
-from modules.M2_tradingagents.analysis.schemas import (
+from models.analysis_queries import AnalysisRunRecord
+from schemas.analysis_run_schema import (
     AnalysisProviderOutput,
     PortfolioSnapshotReference,
     PortfolioPosition,
@@ -23,7 +23,7 @@ from modules.M2_tradingagents.analysis.service import (
     CandidateUnavailable,
     InvalidAnalysisRequest,
 )
-from app.shared.contracts import AnalysisRequest, AnalysisStatus, ProviderName
+from schemas.common_schema import AnalysisRequest, AnalysisStatus, ProviderName
 
 
 def request_for(candidate_id, **overrides):
@@ -113,7 +113,7 @@ def test_analysis_request_persists_profile_result_and_is_owner_scoped(analysis_c
 
 
 def filters_for(candidate_id):
-    from modules.M2_tradingagents.analysis.schemas import AnalysisFilters
+    from schemas.analysis_run_schema import AnalysisFilters
 
     return AnalysisFilters(candidate_id=candidate_id)
 

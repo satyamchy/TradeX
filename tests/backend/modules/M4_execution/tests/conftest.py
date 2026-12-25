@@ -5,12 +5,12 @@ from uuid import uuid4
 
 import pytest
 
-from modules.M4_execution.repository import SqlAlchemyExecutionRepository
-from modules.M4_execution.schemas import BrokerOrderUpdate
+from models.order_queries import SqlAlchemyExecutionRepository
+from schemas.execution_schema import BrokerOrderUpdate
 from modules.M4_execution.service import ExecutionService
-from app.shared.contracts import ApprovedOrderIntent, ExecutionMode, ExecutionRequest, OrderSide, OrderType
-from app.shared.database import create_engine_for_database, create_session_factory
-from modules.pipeline.storage import initialize_database
+from schemas.common_schema import ApprovedOrderIntent, ExecutionMode, ExecutionRequest, OrderSide, OrderType
+from config.database import create_engine_for_database, create_session_factory
+from config.pipeline_database import initialize_database
 
 
 NOW = datetime(2026, 10, 31, 9, 30, tzinfo=timezone.utc)

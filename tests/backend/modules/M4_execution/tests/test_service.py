@@ -6,13 +6,13 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import func, select
 
-from modules.M4_execution.models import ExecutionEventRecord, ExecutionOrderRecord
+from models.order import ExecutionEventRecord, ExecutionOrderRecord
 from modules.M4_execution.service import (
     IntentUnavailable,
     InvalidExecutionRequest,
     LiveExecutionDisabled,
 )
-from app.shared.contracts import ExecutionMode, OrderStatus
+from schemas.common_schema import ExecutionMode, OrderStatus
 
 from .conftest import NOW, execution_request
 
@@ -118,7 +118,7 @@ def test_importing_execution_does_not_initialize_a_broker_client():
     from pathlib import Path
 
     module_dir = Path(__file__).resolve().parents[1]
-    forbidden = ("dhanhq", "from app.broker.dhan_gateway", "TradingGateway(", "PaperLedger(")
+    forbidden = ("dhanhq", "from modules.M4_execution.gateways.dhan_gateway", "TradingGateway(", "PaperLedger(")
     for source in module_dir.glob("*.py"):
         text = source.read_text(encoding="utf-8").lower()
         assert not [item for item in forbidden if item.lower() in text], source.name

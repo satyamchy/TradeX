@@ -6,14 +6,14 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
-from modules.M3_decision_engine.repository import SqlAlchemyDecisionRepository
-from modules.M3_decision_engine.schemas import (
+from models.decision_queries import SqlAlchemyDecisionRepository
+from schemas.decision_schema import (
     AccountRiskSnapshot,
     MarketSnapshot,
     StrategyPolicy,
 )
 from modules.M3_decision_engine.service import DecisionEngineService
-from app.shared.contracts import (
+from schemas.common_schema import (
     AnalysisDirection,
     AnalysisHorizon,
     AnalysisResult,
@@ -24,8 +24,8 @@ from app.shared.contracts import (
     ProviderName,
     SelectionMode,
 )
-from app.shared.database import create_engine_for_database, create_session_factory
-from modules.pipeline.storage import initialize_database
+from config.database import create_engine_for_database, create_session_factory
+from config.pipeline_database import initialize_database
 
 
 NOW = datetime(2026, 10, 31, 9, 30, tzinfo=timezone.utc)

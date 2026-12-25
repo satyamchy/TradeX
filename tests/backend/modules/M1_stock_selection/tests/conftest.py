@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
-from app.shared.database import create_engine_for_database, create_session_factory
-from modules.pipeline.storage import initialize_database
+from config.database import create_engine_for_database, create_session_factory
+from config.pipeline_database import initialize_database
 
 
 @pytest.fixture

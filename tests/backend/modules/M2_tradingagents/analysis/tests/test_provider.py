@@ -13,12 +13,12 @@ from modules.M2_tradingagents.analysis.providers import (
     TradingAgentsProvider,
     normalize_direction,
 )
-from modules.M2_tradingagents.analysis.schemas import (
+from schemas.analysis_run_schema import (
     AnalysisProfile,
     AnalysisProviderRequest,
     PortfolioSnapshotReference,
 )
-from app.shared.contracts import AnalysisHorizon, Instrument
+from schemas.common_schema import AnalysisHorizon, Instrument
 
 
 def provider_request(tmp_path, *, save_html=True, portfolio=True):

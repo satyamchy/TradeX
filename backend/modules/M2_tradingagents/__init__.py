@@ -20,8 +20,8 @@ _VENDOR = str(Path(__file__).resolve().parent / "vendor")
 if _VENDOR not in sys.path:
     sys.path.insert(0, _VENDOR)
 
-from .profiles import PROFILES, Profile, get_profile  # noqa: E402
-from .schemas import (  # noqa: E402
+from config.analysis_profiles import PROFILES, Profile, get_profile  # noqa: E402
+from schemas.analysis_schema import (  # noqa: E402
     AnalysisRequest,
     AnalysisResponse,
     BatchAnalysisRequest,
@@ -29,8 +29,10 @@ from .schemas import (  # noqa: E402
     Research,
     StockInput,
 )
-from .service import TradingAgentsService  # noqa: E402
-from .settings import M2Settings  # noqa: E402
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from .service import TradingAgentsService
+from config.analysis_settings import M2Settings  # noqa: E402
 
 _default_service: TradingAgentsService | None = None
 
@@ -39,6 +41,7 @@ def get_service() -> TradingAgentsService:
     """Shared service built from environment settings (created on first use)."""
     global _default_service
     if _default_service is None:
+        from .service import TradingAgentsService
         _default_service = TradingAgentsService()
     return _default_service
 
@@ -64,6 +67,6 @@ def analyze_stocks(stocks, *, exchange: str = "NSE", analysis_profile: str = "IN
 
 __all__ = [
     "AnalysisRequest", "AnalysisResponse", "BatchAnalysisRequest", "BatchAnalysisResponse",
-    "M2Settings", "PROFILES", "Profile", "Research", "StockInput", "TradingAgentsService",
+    "M2Settings", "PROFILES", "Profile", "Research", "StockInput",
     "analyze_stock", "analyze_stocks", "get_profile", "get_service",
 ]

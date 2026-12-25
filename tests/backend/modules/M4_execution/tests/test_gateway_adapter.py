@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from modules.M4_execution.brokers import ExistingTradingGatewayAdapter
 from modules.M4_execution.tests.conftest import NOW
-from app.shared.contracts import ExecutionMode
+from schemas.common_schema import ExecutionMode
 
 
 class FakeExistingTradingGateway:

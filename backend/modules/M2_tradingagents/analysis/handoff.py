@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Protocol
 from uuid import UUID
 
-from modules.contracts import AnalysisJobReceipt, AnalysisRequest, Candidate
-from app.shared.logging import bind_log_context, reset_log_context
+from schemas.common_schema import AnalysisJobReceipt, AnalysisRequest, Candidate
+from config.logger import bind_log_context, reset_log_context
 
 
 class CandidateService(Protocol):

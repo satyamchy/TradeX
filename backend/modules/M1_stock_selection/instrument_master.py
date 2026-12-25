@@ -8,9 +8,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
 
-from modules.M1_stock_selection.schemas import InstrumentResolution
-from modules.contracts import Instrument
-from app.trading.nifty50 import NIFTY50_SYMBOLS
+from schemas.selection_schema import InstrumentResolution
+from schemas.common_schema import Instrument
+from utils.nifty50 import NIFTY50_SYMBOLS
 
 
 class InstrumentMasterError(RuntimeError):

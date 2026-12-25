@@ -8,9 +8,9 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from modules.M6_activity.tracking import observed
-from modules.M4_execution.repository import ExecutionRepository
-from modules.M4_execution.schemas import BrokerOrderUpdate, ReconciliationSummary
-from modules.contracts import (
+from models.order_queries import ExecutionRepository
+from schemas.execution_schema import BrokerOrderUpdate, ReconciliationSummary
+from schemas.common_schema import (
     ApprovedOrderIntent,
     ExecutionMode,
     ExecutionRequest,

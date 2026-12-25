@@ -2,9 +2,9 @@
 
 from collections.abc import Iterable
 
-from modules.M2_tradingagents.analysis.schemas import AnalysisProfile
-from app.shared.config import Settings, settings
-from modules.contracts import AnalysisHorizon
+from schemas.analysis_run_schema import AnalysisProfile
+from config.settings import Settings, settings
+from schemas.common_schema import AnalysisHorizon
 
 
 class UnknownAnalysisProfile(ValueError):
@@ -73,8 +73,8 @@ def default_profile_registry(config: Settings = settings) -> AnalysisProfileRegi
 
 
 def _light_profile(common: dict) -> AnalysisProfile:
-    from modules.M2_tradingagents.profiles import get_profile
-    from modules.M2_tradingagents.settings import M2Settings
+    from config.analysis_profiles import get_profile
+    from config.analysis_settings import M2Settings
     from tradingagents.default_config import build_default_config
 
     preset = get_profile("INTRADAY_LIGHT")

@@ -9,8 +9,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
-from modules.M2_tradingagents.analysis.schemas import AnalysisProviderOutput, AnalysisProviderRequest
-from app.shared.logging import bind_log_context, get_logger, reset_log_context
+from schemas.analysis_run_schema import AnalysisProviderOutput, AnalysisProviderRequest
+from config.logger import bind_log_context, get_logger, reset_log_context
 
 logger = get_logger(__name__)
 

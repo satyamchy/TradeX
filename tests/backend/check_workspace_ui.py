@@ -24,7 +24,7 @@ def run():
             TRUSTED_HOSTS="127.0.0.1",TRUSTED_ORIGINS=origin,OWNER_USERNAME="uitester",
             OWNER_PASSWORD=password,OWNER_EMAIL="uitester@example.com",
             DATABASE_URL="sqlite:///"+(Path(folder)/"test.sqlite").as_posix())
-        server=Popen([r".venv\Scripts\python.exe","-m","uvicorn","app.desk.main:app","--host","127.0.0.1",
+        server=Popen([r".venv\Scripts\python.exe","-m","uvicorn","main:app","--host","127.0.0.1",
                       "--port",str(port),"--log-level","warning"],env=env)
         try:
             for _ in range(80):
@@ -50,7 +50,7 @@ def run():
             server.terminate()
             server.wait()
             page.get_by_text("Reconnecting…",exact=True).wait_for()
-            server=Popen([r".venv\Scripts\python.exe","-m","uvicorn","app.desk.main:app","--host","127.0.0.1",
+            server=Popen([r".venv\Scripts\python.exe","-m","uvicorn","main:app","--host","127.0.0.1",
                           "--port",str(port),"--log-level","warning"],env=env)
             page.get_by_text("● Streaming",exact=True).wait_for(timeout=25000)
             def link(name):

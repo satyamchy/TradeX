@@ -22,15 +22,15 @@ from modules.M2_tradingagents.analysis.providers import (
     TransientProviderFailure,
     normalize_direction,
 )
-from modules.M2_tradingagents.analysis.repository import SqlAlchemyAnalysisRunRepository
-from modules.M2_tradingagents.analysis.schemas import (
+from models.analysis_queries import SqlAlchemyAnalysisRunRepository
+from schemas.analysis_run_schema import (
     AnalysisFilters,
     AnalysisProfile,
     AnalysisProviderOutput,
     AnalysisProviderRequest,
     PortfolioSnapshotReference,
 )
-from modules.contracts import (
+from schemas.common_schema import (
     AnalysisDirection,
     AnalysisJobReceipt,
     AnalysisRequest,
@@ -39,7 +39,7 @@ from modules.contracts import (
     Candidate,
     ProviderName,
 )
-from app.shared.logging import bind_log_context, get_logger, reset_log_context
+from config.logger import bind_log_context, get_logger, reset_log_context
 
 logger = get_logger(__name__)
 

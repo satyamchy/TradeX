@@ -2,8 +2,8 @@ from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from modules.M5_position_monitoring.schemas import MarketObservation, MonitorRules
-from app.shared.contracts import PositionStatus
+from schemas.portfolio_schema import MarketObservation, MonitorRules
+from schemas.common_schema import PositionStatus
 
 from .conftest import NOW, make_position, trigger_count
 

@@ -6,18 +6,18 @@ import pytest
 from sqlalchemy import text
 
 from modules.M2_tradingagents.analysis.profiles import default_profile_registry
-from modules.M2_tradingagents.analysis.repository import SqlAlchemyAnalysisRunRepository
+from models.analysis_queries import SqlAlchemyAnalysisRunRepository
 from modules.M2_tradingagents.analysis.service import AIAnalysisService
-from modules.M2_tradingagents.jobs.repository import SqlAlchemyAnalysisJobRepository
+from models.analysis_job_queries import SqlAlchemyAnalysisJobRepository
 from modules.M2_tradingagents.jobs.service import AnalysisJobManager
-from app.shared.contracts import (
+from schemas.common_schema import (
     Candidate,
     CandidateValidationStatus,
     Instrument,
     SelectionMode,
 )
-from app.shared.database import create_engine_for_database, create_session_factory
-from modules.pipeline.storage import initialize_database
+from config.database import create_engine_for_database, create_session_factory
+from config.pipeline_database import initialize_database
 
 
 class FakeCandidateLookup:

@@ -8,9 +8,9 @@ from pathlib import Path
 from uuid import uuid4
 from cryptography.fernet import Fernet
 from sqlalchemy import select, func
-from app.desk.ledger import Transaction
-from app.desk.scanner.storage import metrics
-from app.desk.worker import single_worker
+from models.ledger import Transaction
+from models.scan import metrics
+from config.worker import single_worker
 from config.database import connect, ledger
 from config.init_db import migrate_accounts
 from models.accounts import Base, User, Broker, Session
@@ -144,7 +144,7 @@ def transfer(session, uid, data):
         actual=totals[table.name]
         check(actual==expected,"Count mismatch in "+table.name)
         print(table.name,actual)
-    from config.desk_migration import backfill
+    from migrations.desk import backfill
     backfill(session.connection())
     for table,field in ((t.wallets,"state"),(t.results,"metrics"),(t.analyses,"result"),(t.candidates,"result_id")):
         actual = dict(session.execute(tx.query(table,table.c.id,table.c[field])).all())

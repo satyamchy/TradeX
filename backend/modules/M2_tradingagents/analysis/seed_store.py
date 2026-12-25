@@ -4,10 +4,10 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from modules.M6_activity.tracking import observed
-from modules.M2_tradingagents.analysis.manual_seed import ManualStockSeed
+from schemas.seed_schema import ManualStockSeed
 from modules.M1_stock_selection.instrument_master import InstrumentResolver
-from modules.M1_stock_selection.repository import CandidateRepository
-from modules.contracts import Candidate, CandidateBatch, Instrument
+from models.candidate_queries import CandidateRepository
+from schemas.common_schema import Candidate, CandidateBatch, Instrument
 
 
 class ManualSeedStore:

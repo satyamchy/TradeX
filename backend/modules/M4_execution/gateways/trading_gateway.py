@@ -14,8 +14,8 @@ from pathlib import Path
 
 from modules.M4_execution.gateways import dhan_gateway
 from modules.M4_execution.gateways.paper_ledger import PaperLedger
-from app.config import settings
-from app.trading.nifty50 import normalize_symbol
+from config.settings import settings
+from utils.nifty50 import normalize_symbol
 
 
 class TradingGateway:
@@ -206,7 +206,7 @@ class TradingGateway:
             placed = await dhan_gateway.place_stop_order(
                 security_id, exit_side, quantity, trigger, product_type, self._live_creds()
             )
-        from app import db
+        from models import pipeline_account as db
 
         if self.user_id is not None:
             db.add_protective_stop(
@@ -218,7 +218,7 @@ class TradingGateway:
         """Cancel working broker stops for this symbol before a market exit."""
         if self.user_id is None:
             return
-        from app import db
+        from models import pipeline_account as db
 
         for row in db.working_stops(self.user_id, normalize_symbol(symbol), product_type):
             order_id = row.get("stop_order_id") or ""
@@ -270,7 +270,7 @@ def gateway_for_user(user: dict) -> TradingGateway:
     The same object is reused for a user and ledger path so the locks cover
     the automation loop and the HTTP routes together.
     """
-    from app.auth import decrypt_secret
+    from utils.encryption import decrypt_secret
 
     ledger_path = str(_ledger_dir() / f"{user['id']}.json")
     creds = None

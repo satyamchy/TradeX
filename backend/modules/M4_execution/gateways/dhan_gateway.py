@@ -1,4 +1,4 @@
-"""The only module that imports the DhanHQ SDK.
+"""Async DhanHQ SDK gateway for the modular pipeline.
 
 Callers ask for balances, positions, orders, security ids, and candles.
 They do not construct a `dhanhq` client themselves.
@@ -7,18 +7,18 @@ They do not construct a `dhanhq` client themselves.
 from __future__ import annotations
 
 import tempfile
-import os
-from functools import lru_cache
+from config.settings import dhan_authorized_date
+from config.settings import live_ready
 from typing import Any
 
 import pandas as pd
 from dhanhq import dhanhq
 from starlette.concurrency import run_in_threadpool
 
-from app.config import settings
-from app.dhan.auth import current_pair
-from app.trading.nse_session import now_ist
-from app.utils.logger import get_logger
+from config.settings import settings
+from modules.M4_execution.gateways.dhan_auth import current_pair
+from utils.nse_session import now_ist
+from config.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -45,23 +45,16 @@ _TERMINAL = {"TRADED", "REJECTED", "CANCELLED", "EXPIRED"}
 _WORKING = {"PENDING", "TRANSIT", "PART_TRADED", "OPEN"}
 
 
-def clear_sdk_client() -> None:
-    """Drop the cached process client after the access token is renewed."""
-    _sdk_client.cache_clear()
-
-
 def is_dhan_configured() -> bool:
     """True when both the client id and the access token are set."""
     return bool(settings.dhan_client_id and settings.dhan_access_token)
 
 
-@lru_cache(maxsize=1)
-def _sdk_client() -> dhanhq:
-    if not is_dhan_configured():
-        raise DhanRequestError(
-            "DhanHQ credentials are not configured. Set DHAN_CLIENT_ID and DHAN_ACCESS_TOKEN."
-        )
-    return dhanhq(settings.dhan_client_id, settings.dhan_access_token)
+_SDK_READS = {
+    "get_fund_limits", "get_positions", "get_holdings", "get_order_list", "quote_data",
+    "get_order_by_id", "get_order_by_correlationID", "intraday_minute_data",
+}
+_SDK_WRITES = {"place_order", "cancel_order"}
 
 
 async def _call(method_name: str, *args: Any, creds: tuple[str, str] | None = None, **kwargs: Any) -> Any:
@@ -77,14 +70,17 @@ async def _sdk_call(method_name: str, *args: Any, creds: tuple[str, str] | None 
     `creds` is (client_id, access_token) for one user. Without it, the
     process-level Dhan settings are used for market data.
     """
-    if method_name in {"place_order", "cancel_order"} and (
-        not settings.live_execution_allowed or os.getenv("DHAN_LIVE_READY") != "true"
-        or os.getenv("DHAN_M4_AUTHORIZED_DATE") != now_ist().date().isoformat()
+    if method_name not in _SDK_READS and method_name not in _SDK_WRITES:
+        raise DhanRequestError("Unsupported Dhan SDK operation")
+    trading = method_name in _SDK_WRITES
+    if trading and (
+        not settings.live_execution_allowed or not live_ready()
+        or dhan_authorized_date() != now_ist().date().isoformat()
     ):
         raise LiveExecutionDisabled("Live broker execution is disabled by LIVE_TRADING_ENABLED")
     try:
         pair = creds or (settings.dhan_client_id, settings.dhan_access_token)
-        client = dhanhq(*current_pair(*pair, trading=method_name in {"place_order","cancel_order"}))
+        client = dhanhq(*current_pair(*pair, trading=trading))
         method = getattr(client, method_name)
         response = await run_in_threadpool(method, *args, **kwargs)
     except DhanRequestError:

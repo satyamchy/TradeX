@@ -1,3 +1,4 @@
+from sqlalchemy import delete, or_, select
 from sqlalchemy import Column, String, Boolean, ForeignKey, BigInteger, DateTime, func
 from sqlalchemy.orm import DeclarativeBase, relationship
 from sqlalchemy import JSON, event
@@ -59,3 +60,31 @@ Broker = UserSettings
 @event.listens_for(User, "init")
 def create_settings(user, args, kwargs):
     kwargs.setdefault("settings", UserSettings())
+
+def find_login(db, name: str) -> User | None:
+    return db.scalar(select(User).where(or_(User.username == name, User.email == name)))
+
+
+def list_users(db):
+    return db.scalars(select(User).order_by(User.username))
+
+
+def active_desks(db):
+    return db.scalars(select(User).where(User.active, User.role != "VIEWER")).all()
+
+
+def session_user(db, sid: str, uid: str, now: int) -> User | None:
+    return db.scalar(select(User).join(Session, Session.user_id == User.id).where(
+        Session.id == sid, Session.expires > now, User.id == uid, User.active))
+
+
+def expire_sessions(db, now: int) -> None:
+    db.execute(delete(Session).where(Session.expires <= now))
+
+
+def revoke_session(db, sid: str) -> None:
+    db.execute(delete(Session).filter_by(id=sid))
+
+
+def revoke_user_sessions(db, uid: str) -> None:
+    db.execute(delete(Session).filter_by(user_id=uid))

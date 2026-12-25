@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import pytest
 from pydantic import ValidationError
 
-from modules.M2_tradingagents.schemas import (
+from schemas.analysis_schema import (
     AnalysisRequest, BatchAnalysisRequest, StockInput, ist_today,
 )
 
@@ -60,7 +60,7 @@ def test_config_passed_to_tradingagents(service, settings):
 
 def test_provider_switch_is_only_settings(tmp_path):
     from modules.M2_tradingagents.service import TradingAgentsService
-    from modules.M2_tradingagents.settings import M2Settings
+    from config.analysis_settings import M2Settings
 
     s = M2Settings.from_env({"M2_LLM_PROVIDER": "google", "M2_QUICK_MODEL": "gemini-x",
                              "M2_DEEP_MODEL": "gemini-y", "M2_DEEP_PROVIDER": "anthropic",

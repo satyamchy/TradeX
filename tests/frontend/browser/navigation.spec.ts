@@ -59,7 +59,8 @@ test('DEMO research, paper purchase, approved loss and activity',async({page,bas
  }
  const search=page.getByLabel('Find stock')
  await search.fill('DEMO')
- await search.press('Enter')
+ await page.getByRole('button',{name:/Open exact symbol.*DEMO/}).click()
+ await page.getByRole('button',{name:'Fetch candles',exact:true}).click()
  await expect(page.getByText('Historical OHLCV').first()).toBeVisible()
  const stock={symbol:'DEMO',journey:trace}
  await post('providers',{provider:'Groq',model:'fixture',key:'offline-only'})
@@ -101,6 +102,7 @@ test('Discover API and scanner filters',async({page})=>{
  await page.goto('/#/settings')
  await expect(page.getByLabel('Dhan permissions')).toContainText('Token write permission is unverified')
  await page.goto('/#/scanner')
+ await page.getByRole('button',{name:'Fetch scanner settings'}).click()
  await page.getByLabel('EMA 50 > 200',{exact:true}).check()
  await page.getByLabel('Breakout',{exact:true}).check()
  await page.getByLabel('Min RSI',{exact:true}).fill('55')
@@ -113,11 +115,28 @@ test('Discover API and scanner filters',async({page})=>{
 test('Command Center paper replay and linked exit',async({page})=>{
  const desk=page.locator('.cc')
  const click=(name:string)=>desk.getByRole('button',{name,exact:true}).click({timeout:25000})
+ async function runUntilApproval(side:string){
+  for(let step=0;step<30;step++){
+   const response=page.waitForResponse(r=>r.url().endsWith('/api/v1/command/advance'))
+   await click('Run next cycle')
+   const cycle=await response
+   expect(cycle.ok()).toBeTruthy()
+   const state=await cycle.json()
+   if(state.pending){
+    expect(state.pending.side).toBe(side)
+    return
+   }
+  }
+  throw new Error('No '+side+' approval after 30 DEMO cycles')
+ }
  await click('Start paper session')
+ await runUntilApproval('BUY')
  await click('Approve BUY')
  await expect(desk.getByText('Position journey',{exact:true})).toBeVisible()
  await click('Emergency Stop')
+ await runUntilApproval('SELL')
  await click('Approve SELL')
  await expect(desk.locator('.cc-ticket')).toHaveCount(2)
+ await page.getByRole('button',{name:'Refresh view',exact:true}).click()
  await expect(desk.locator('.cc-timeline summary').filter({hasText:'Feedback'})).toBeVisible({timeout:10000})
 })

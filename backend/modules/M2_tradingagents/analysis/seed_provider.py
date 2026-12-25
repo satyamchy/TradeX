@@ -4,11 +4,12 @@ from dataclasses import replace
 from pathlib import Path
 
 from modules.M2_tradingagents.analysis.providers import PermanentProviderFailure, redact_report
-from modules.M2_tradingagents.analysis.schemas import AnalysisProviderOutput, AnalysisProviderRequest
+from schemas.analysis_run_schema import AnalysisProviderOutput, AnalysisProviderRequest
 
 
 async def analyze_seed(request: AnalysisProviderRequest, *, data_dir: Path) -> AnalysisProviderOutput:
-    from modules.M2_tradingagents import AnalysisRequest, M2Settings, TradingAgentsService
+    from modules.M2_tradingagents import AnalysisRequest, M2Settings
+    from modules.M2_tradingagents.service import TradingAgentsService
     from tradingagents import __version__
 
     profile = request.profile

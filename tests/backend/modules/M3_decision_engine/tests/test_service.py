@@ -6,14 +6,14 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import func, select
 
-from modules.M3_decision_engine.models import DecisionRecord, OrderIntentRecord
-from modules.M3_decision_engine.schemas import (
+from models.decision import DecisionRecord, OrderIntentRecord
+from schemas.decision_schema import (
     ConfirmedPosition,
     EvaluateTradeRequest,
     ExitEvaluationRequest,
 )
 from modules.M3_decision_engine.service import DecisionInputsUnavailable
-from app.shared.contracts import AnalysisDirection, DecisionStatus
+from schemas.common_schema import AnalysisDirection, DecisionStatus
 
 from .conftest import NOW
 from .conftest import FakeMarketProvider

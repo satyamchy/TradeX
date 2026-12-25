@@ -3,14 +3,14 @@ import asyncio
 import pytest
 
 from modules.M1_stock_selection.instrument_master import AmbiguousInstrumentError, LocalNseInstrumentResolver
-from modules.M1_stock_selection.repository import SqlAlchemyCandidateRepository
-from modules.M1_stock_selection.schemas import CandidateFilters, RankCandidatesRequest, RankedCandidate
+from models.candidate_queries import SqlAlchemyCandidateRepository
+from schemas.selection_schema import CandidateFilters, RankCandidatesRequest, RankedCandidate
 from modules.M1_stock_selection.service import (
     CandidateNotFoundError,
     StockSelectionService,
     UnsupportedSelectionError,
 )
-from app.shared.contracts import (
+from schemas.common_schema import (
     AnalysisHorizon,
     CandidateBatchStatus,
     CandidateRejectionCode,

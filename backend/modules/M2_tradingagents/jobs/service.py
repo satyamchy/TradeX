@@ -9,10 +9,10 @@ from typing import Any, Awaitable, Callable
 from uuid import UUID
 
 from modules.M6_activity.events import operation, scope
-from modules.M2_tradingagents.jobs.models import AnalysisJobRecord
-from modules.M2_tradingagents.jobs.repository import SqlAlchemyAnalysisJobRepository
-from modules.M2_tradingagents.jobs.schemas import AnalysisJobView
-from modules.contracts import AnalysisStatus
+from models.analysis_job import AnalysisJobRecord
+from models.analysis_job_queries import SqlAlchemyAnalysisJobRepository
+from schemas.job_schema import AnalysisJobView
+from schemas.common_schema import AnalysisStatus
 
 
 class TransientAnalysisError(Exception):

@@ -1,0 +1,22 @@
+from fastapi import APIRouter
+from controllers.settings_controller import timeline, receipt, settings, strategy, comparison, schedule, set_schedule, notifications, configure, providers, provider, single_stock, watchlist, set_watchlist, agents, update_agent, outcomes, horizon
+
+router=APIRouter(prefix="/api/v1")
+router.get("/timeline")(timeline)
+router.post("/receipt")(receipt)
+router.get("/strategy-settings")(settings)
+router.post("/strategy-settings")(strategy)
+router.post("/compare")(comparison)
+router.get("/schedule")(schedule)
+router.post("/schedule")(set_schedule)
+router.get("/notifications")(notifications)
+router.post("/notifications")(configure)
+router.get("/providers")(providers)
+router.post("/providers")(provider)
+router.post("/research")(single_stock)
+router.get("/watchlist")(watchlist)
+router.post("/watchlist")(set_watchlist)
+router.get("/agents")(agents)
+router.post("/agents")(update_agent)
+router.get("/outcomes")(outcomes)
+router.post("/horizon")(horizon)

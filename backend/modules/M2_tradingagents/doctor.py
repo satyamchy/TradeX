@@ -126,7 +126,7 @@ def check_vendored_tradingagents(r: _Report):
 
 
 def check_settings(r: _Report):
-    from .settings import M2Settings
+    from config.analysis_settings import M2Settings
 
     try:
         s = M2Settings.from_env()
@@ -191,7 +191,7 @@ def check_online(r: _Report, settings):
 
     # 2. LLM answer + tool calling, for each distinct model tier
     try:
-        from .profiles import get_profile
+        from config.analysis_profiles import get_profile
         from .service import TradingAgentsService
         from tradingagents.llm_clients.factory import create_tier_client
 

@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import patch, Mock
 from test_auth import authenticated, fixture_wallet
-from app.desk.main import app
-from app.desk.broker import DhanBroker
+from main import app
+from modules.M4_execution.gateways.desk_broker import DhanBroker
 
 
 class BrokerTests(unittest.TestCase):
@@ -47,7 +47,7 @@ class BrokerTests(unittest.TestCase):
                 with c.websocket_connect("/api/v1/events", headers={"origin":"http://testserver"}) as ws:
                     self.assertIn("account", ws.receive_json())
 
-from app.desk.market import aggregate, studies, sample
+from modules.M2_tradingagents.analysis.market import aggregate, studies, sample
 from datetime import date
 
 
@@ -69,8 +69,8 @@ class MarketTests(unittest.TestCase):
             self.assertEqual(c.post("/api/v1/market",json={"symbol":"TCS","source":"DHAN"}).status_code,403)
             self.assertEqual(c.post("/api/v1/market",json={"symbol":"DEMO"}).json()["source"],"Synthetic replay")
 
-from app.desk.router import Study
-from app.desk.strategy import backtest, evaluate
+from schemas.trading_schema import Study
+from modules.M2_tradingagents.analysis.strategy import backtest, evaluate
 from decimal import Decimal
 
 
@@ -86,9 +86,10 @@ class StrategyTests(unittest.TestCase):
         self.assertEqual(Decimal(run["costs"]),len(run["trades"])*q.cost)
         self.assertEqual(sum(Decimal(t["pnl"]) for t in run["trades"]),Decimal(run["net"]))
 
-from app.desk.router import Command, Query
-from app.desk.paper import initial
-from app.desk.risk import check
+from schemas.trading_schema import Command
+from schemas.market_schema import Query
+from modules.M3_decision_engine.session.paper import initial
+from modules.M3_decision_engine.session.entry import check
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from uuid import uuid4
@@ -159,14 +160,14 @@ class PaperTests(unittest.TestCase):
         self.assertIn("REJECTED",self.send("BUY"))
 
     def test_performance(self):
-        from app.desk.analytics import performance
+        from modules.M6_activity.analytics import performance
         result=performance([dict(strategy="EMA",pnl=str(x)) for x in [10,-3,-6,5]])
         self.assertEqual(result["winRate"],"50.0%")
         self.assertEqual(result["drawdown"],"9")
         self.assertEqual(result["pnl"],"6")
 
     def test_worker(self):
-        from app.desk.worker import single_worker
+        from config.worker import single_worker
         with single_worker(self.path):
             with self.assertRaises(RuntimeError), single_worker(self.path):
                 pass
@@ -196,7 +197,7 @@ class PaperTests(unittest.TestCase):
 
 
     def test_rules(self):
-        from app.desk.rules import RULES
+        from modules.M2_tradingagents.analysis.rules import RULES
         for key in RULES:
             q=Study(symbol="DEMO",strategy=key)
             data=dict(source="test",bars=self.bars)

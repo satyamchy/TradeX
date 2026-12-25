@@ -13,14 +13,14 @@ from modules.M1_stock_selection.instrument_master import (
     InstrumentMasterError,
     InstrumentResolver,
 )
-from modules.M1_stock_selection.repository import CandidateRepository
-from modules.M1_stock_selection.schemas import (
+from models.candidate_queries import CandidateRepository
+from schemas.selection_schema import (
     CandidateFilters,
     InstrumentResolution,
     RankCandidatesRequest,
     RankedCandidate,
 )
-from modules.contracts import (
+from schemas.common_schema import (
     Candidate,
     CandidateBatch,
     CandidateBatchStatus,
@@ -30,7 +30,7 @@ from modules.contracts import (
     CreateCandidatesRequest,
     SelectionMode,
 )
-from app.shared.logging import bind_log_context, get_logger, reset_log_context
+from config.logger import bind_log_context, get_logger, reset_log_context
 
 logger = get_logger(__name__)
 
@@ -62,8 +62,8 @@ class ExistingNiftyScreenerAdapter:
     async def rank(self, request: RankCandidatesRequest) -> list[RankedCandidate]:
         # Lazy import keeps module imports inert and leaves the existing algorithm
         # in one place while its data/broker dependencies are migrated later.
-        from app.trading.nifty50 import canonical_index
-        from app.trading.screener import rank_nifty50
+        from utils.nifty50 import canonical_index
+        from modules.M1_stock_selection.screener import rank_nifty50
 
         rows = await rank_nifty50(
             request.side,

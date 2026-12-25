@@ -10,16 +10,15 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Protocol
 
-from app import db
-from modules.M3_decision_engine.schemas import (
+from models import pipeline_account as db
+from schemas.decision_schema import (
     AccountRiskSnapshot,
     ConfirmedPosition,
     MarketSnapshot,
     StrategyPolicy,
 )
-from app.shared.config import Settings, settings
-from modules.contracts import Contract
-from app.trading.nse_session import (
+from config.settings import Settings, settings
+from utils.nse_session import (
     is_nse_cash_session_open,
     is_past_entry_cutoff,
     new_entries_blocked,
@@ -49,18 +48,9 @@ class CurrentMarketReader(Protocol):
     async def get_snapshot(self, symbol: str) -> MarketSnapshot | None: ...
 
 
-class Candle(Contract):
-    open: Decimal
-    high: Decimal
-    low: Decimal
-    close: Decimal
-    volume: int
+from schemas.candle_schema import Candle, CandleSeries
 
 
-class CandleSeries(Contract):
-    symbol: str
-    observed_at: datetime
-    candles: list[Candle]
 
 
 class GatewayMarketDataProvider:

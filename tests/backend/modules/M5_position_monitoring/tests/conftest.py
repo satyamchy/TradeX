@@ -6,17 +6,17 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import func, select
 
-from modules.M5_position_monitoring.models import PositionTriggerRecord
-from modules.M5_position_monitoring.repository import SqlAlchemyTriggerRepository
-from modules.M5_position_monitoring.schemas import (
+from models.position_trigger import PositionTriggerRecord
+from models.position_trigger_queries import SqlAlchemyTriggerRepository
+from schemas.portfolio_schema import (
     MarketObservation,
     MonitorRules,
     PositionMonitorInput,
 )
 from modules.M5_position_monitoring.service import PositionMonitoringService
-from app.shared.contracts import PositionStatus
-from app.shared.database import create_engine_for_database, create_session_factory
-from modules.pipeline.storage import initialize_database
+from schemas.common_schema import PositionStatus
+from config.database import create_engine_for_database, create_session_factory
+from config.pipeline_database import initialize_database
 
 
 NOW = datetime(2026, 10, 31, 9, 30, tzinfo=timezone.utc)
