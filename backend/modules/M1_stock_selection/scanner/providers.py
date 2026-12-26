@@ -1,6 +1,6 @@
 """Read-only data adapters. No order or LLM interface is exposed here."""
 import csv
-from datetime import timedelta
+from datetime import datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from threading import Lock
@@ -83,6 +83,29 @@ class Dhan:
         self.market = market
         self.ids = {}
 
+    def enrich(self, rows, profile, stop):
+        targets = [r for r in rows if r.get("securityId") and r.get("price") and r["provider"]=="Dhan"]
+        if not targets or stop.is_set():
+            return
+        if profile.maxSpreadPct is not None:
+            try:
+                spreads = self.market.broker.cash_spreads([r["securityId"] for r in targets])
+                for row in targets:
+                    row["spreadPct"] = spreads.get(str(row["securityId"]))
+            except (OSError,KeyError,TypeError,ValueError):
+                pass
+        if profile.minEps is not None:
+            for row in targets:
+                if stop.is_set():
+                    break
+                try:
+                    row["eps"] = self.market.broker.cash_eps(row["securityId"],profile.refresh)
+                except OSError:
+                    break
+                except (TypeError,ValueError,KeyError):
+                    continue
+                sleep(.21)
+
     def fetch(self, symbols, minutes):
         end = now_ist().date()+timedelta(days=1)
         out = {}
@@ -107,7 +130,7 @@ class Cached:
         rows = {}
         for s in symbols:
             stamp, saved = self.data.get((minutes,s),(-100,[]))
-            if saved:
+            if saved and (now_ist()-datetime.fromisoformat(stamp)).total_seconds()<minutes*60:
                 rows[s] = saved
         missing = [s for s in symbols if s not in rows]
         if missing and not stop.is_set():

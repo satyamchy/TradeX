@@ -19,7 +19,7 @@ const hints:Record<string,string>={
  minRsi:'Momentum requires RSI at or above this level.',maxRsi:'Momentum excludes RSI above this level.',
  minChange:'Minimum daily gain for momentum. Negative values allow declines.',
  maxChange:'Maximum daily gain for momentum.',minScore:'Minimum weighted fit out of 100.',
- limit:'Keep the best 1 to 10 ranked matches. Manual picks are separate.'
+ limit:'Keep the best 1 to 50 ranked matches. Manual picks are separate.'
 }
 
 function Search({config:q,update}:{config:Row,update:(r:Row)=>void}){
@@ -45,7 +45,24 @@ function Configure({desk:d}:{desk:Desk}){
  const {ai_analysis}=useControls()
  const [q,set]=useState<Row>(d.defaults)
  const [name,rename]=useState('')
- const update=(r:Row)=>set({...q,...r})
+ const update=(r:Row)=>{
+   if(r.horizon){
+     const trend=r.horizon==='SWING'?25:35
+     r.minutes=r.horizon==='INTRADAY'?5:15
+     r.weights=r.horizon==='INTRADAY'?d.defaults.weights:{...d.defaults.weights,volume:10,momentum:45-trend,trend}
+   }
+   if(r.horizon || 'news' in r || 'marketLeaders' in r){
+     const weights={...(r.weights??q.weights)}
+     for(const [key,method] of [['news','news'],['market','marketLeaders']]){
+       if(!r.horizon && !(method in r))continue
+       const available=(weights.breakout??0)+(weights[key]??0)
+       weights[key]=(r[method]??q[method])?Math.min(5,available):0
+       weights.breakout=available-weights[key]
+     }
+     r.weights=weights
+   }
+   set({...q,...r})
+ }
  const select=(key:string,title:string,options:(string|number)[])=>
  <label>{title}<select value={q[key]} onChange={e=>update({[key]:key==='minutes'?+e.target.value:e.target.value})}>
  {options.map(v=><option key={v}>{v}</option>)}</select></label>
@@ -56,26 +73,39 @@ function Configure({desk:d}:{desk:Desk}){
  {q.mode!=='MANUAL'&&select('universe','Universe',d.universes)}
  {select('provider','Data source',['AUTO','DHAN','YAHOO_FINANCE','Yahoo','Dhan'])}
  {select('minutes','Minutes',[5,15])}
- {select('horizon','Research horizon',['INTRADAY','SWING'])}
- <label>Saved profiles<select value="" onChange={e=>{if(e.target.value){set(d.profiles[e.target.value]);rename(e.target.value)}}}>
+ {select('horizon','Research horizon',['INTRADAY','SWING','SHORT_TERM'])}
+ <label>Saved profiles<select value="" onChange={e=>{if(e.target.value){set({...d.defaults,...d.profiles[e.target.value]});rename(e.target.value)}}}>
  <option value="">Load profile…</option>{Object.keys(d.profiles).map(k=><option key={k}>{k}</option>)}</select></label>
  </div>
+ <details><summary>Discovery methods, paper capital and scheduling</summary>
+ <div className="controls">
+ {toggle('news','News and events')}{toggle('marketLeaders','Market and sector leaders')}
+ {toggle('openingRange','15-minute opening breakout')}{toggle('retest','Breakout retest')}
+ <label>Sector contains<input value={q.sector??''} onChange={e=>update({sector:e.target.value})}/></label>
+ {select('analysisMode','M2 review',['STRATEGY_ONLY','AI_ASSISTED','DIRECT_STRATEGY'])}
+ <label>Daily scan IST<input type="time" min="09:15" max="15:30" value={q.scheduleAt??''} onChange={e=>update({scheduleAt:e.target.value||null})}/></label>
+ </div>
+ <p>Save a named profile to schedule it on NSE trading days. Clear the time and save again to stop. AI review sends shortlisted market evidence and headlines to your configured provider. Direct mode falls back to technical review without a validated signal.</p>
+ <div className="fields">{Object.entries({allocationPct:'Free cash %',capitalLimit:'Total capital cap (INR)',reserved:'Reserve (INR)',maxSpreadPct:'Max spread % (Dhan)',minEps:'Min EPS (Dhan)',minQuantity:'Minimum shares',lotSize:'Lot size',p1:'P1 minimum',p2:'P2 minimum'}).map(([k,label])=>
+ <label key={k}>{label}<input type="number" min={k==='minEps'?undefined:0} value={q[k]??''} onChange={e=>update({[k]:e.target.value===''?null:+e.target.value})}/></label>)}</div>
+ <p>Optional Dhan filters request depth and company information. Missing values fail automatic filters. Positive EPS earns fundamental points. Preliminary NSE paper wallet estimate only. M3 validates account risk. Swing (2-7 days) and short term (1-4 weeks) require price above the mean close of the last 5 and 10 completed sessions respectively for automatic selection.</p></details>
  <Search config={q} update={update}/>
- <p>{q.mode==='MANUAL'?'Manual picks bypass filters. Freshness and valid data are still required.':q.mode==='HYBRID'?'Manual picks are added to the ranked shortlist.':'Automatic mode ranks qualifying stocks only.'} Save a profile to reuse its watchlist.</p>
+ <p>{q.mode==='MANUAL'?'Manual picks bypass filters. Affordability, freshness and valid data are still required.':q.mode==='HYBRID'?'Manual picks are added to the ranked shortlist.':'Automatic mode ranks qualifying stocks only.'} Save a profile to reuse its watchlist.</p>
  <div className="controls">{toggle('momentum','Momentum')}{toggle('unusual','Unusual volume')}
  {toggle('longTrend','EMA 50 > 200')}{toggle('breakout','Breakout')}
  {q.momentum&&<>{toggle('aboveVwap','Above VWAP')}{toggle('bullish','EMA 9 > 21')}{toggle('strongSector','Strong sector when available')}</>}</div>
  <p>Match any enabled strategy plus the common filters. Breakout requires a close above both 20-bar resistance and the previous session high. EMA comparisons use completed bars. EMA 50 &gt; 200 needs at least 200 bars.</p>
+ <details><summary>Help with discovery</summary><p>Choose a universe or add symbols. News and sector leaders run alongside technical filters. Open any symbol to review evidence, warnings and failed checks. P1 has the highest score. M2 reviews evidence before any account decision.</p></details>
  <p>Scores and reasons come from scanner rules. No LLM is used to rank stocks.</p>
  <div className="fields">{Object.entries(ranges).map(([key,title])=><label key={key}>{title}
  <input type="number" step="any" aria-label={title} title={hints[key]} placeholder="Unlimited" value={q[key]??''} onChange={e=>update({[key]:e.target.value===''?null:+e.target.value})}/><small>{hints[key]}</small></label>)}</div>
  <details><summary>Ranking weights · total must equal 100</summary>
- <div className="fields">{Object.keys(q.weights).map(k=><label key={k}>{k}<input type="number" min="0" max="100" value={q.weights[k]}
+ <div className="fields">{Object.keys({news:0,market:0,fundamentals:0,...q.weights}).map(k=><label key={k}>{k}<input type="number" min="0" max="100" value={q.weights[k]??0}
  onChange={e=>update({weights:{...q.weights,[k]:+e.target.value}})}/></label>)}</div>
  <p>Score measures profile fit. Volume reaches full points at 3×, momentum at +3%, EMA spread at one ATR and turnover at ₹10 crore. Breakout requires a close above prior high and resistance. Sector and relative performance cap at +2 percentage points. Missing comparisons score zero.</p></details>
  <div className="controls">
- <label className="check"><input type="checkbox" disabled={!ai_analysis} checked={ai_analysis&&q.forward>0} onChange={e=>update({forward:e.target.checked?1:0})}/> Auto-forward top matches</label>
- {ai_analysis&&q.forward>0&&<input title="Send this many top matches for local research, without placing orders." aria-label="Forward count" type="number" min={1} max={q.limit} value={q.forward} onChange={e=>update({forward:+e.target.value})}/>}
+ <label className="check"><input type="checkbox" disabled={!ai_analysis} checked={ai_analysis&&q.forward>0} onChange={e=>update({forward:e.target.checked?Math.min(3,q.limit):0})}/> Auto-forward top matches</label>
+ {ai_analysis&&q.forward>0&&<input title="Send up to five qualified matches for the selected M2 review." aria-label="Forward count" type="number" min={1} max={Math.min(5,q.limit)} value={q.forward} onChange={e=>update({forward:+e.target.value})}/>}
  <input placeholder="Profile name" value={name} onChange={e=>rename(e.target.value)}/>
  <button disabled={!name.trim()||d.pending} onClick={()=>d.save(name.trim(),q)}>Save profile</button>
  <button onClick={()=>{set(d.defaults);rename('')}}>Reset filters</button></div>

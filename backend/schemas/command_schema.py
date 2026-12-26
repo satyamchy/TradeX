@@ -3,7 +3,7 @@ from typing import Literal
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from schemas.market_schema import STRATEGIES
-from schemas.discovery_schema import Symbol
+from schemas.m1_discovery_schema import Symbol
 
 
 class Setup(BaseModel):

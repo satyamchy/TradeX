@@ -11,3 +11,7 @@ The frontend is a Vite React TypeScript command dashboard. It uses explicit user
 Conventions: keep secrets in environment variables, use timezone-aware IST timestamps, preserve user-scoped foreign keys, route broker access through the Dhan service, and update `.codex` documentation when boundaries change.
 
 The trading controller coordinates M4 book refresh, M5 Guardian synchronization and M6 reporting. It runs desk strategy evaluation and passes completed results to M6. Modular activity controllers validate account and date filters before querying M6. See [Dhan integration](DHAN_API.md).
+
+See the [module entry points](MODULES.md#debugging-entry-points). All modules may use models for persistence and M6 for reporting. M6 must remain independent of M1 through M5. Keep Dhan access in M4 and call services directly from scheduled work. tests/backend/test_architecture.py checks the entry functions, misplaced schema and route files, declaration ownership and dependencies with positive and negative examples.
+
+M1 routes and controllers use m1_ prefixes. Desk discovery schemas live in schemas/m1_discovery_schema.py.

@@ -23,7 +23,7 @@ class ResolvedStock:
             resolved_at=now_ist())
 
 
-async def analyse(store,row):
+async def analyse(store,row,review=None):
     key = f"screen:{row['scanId']}:{row['symbol']}"
     with store.paper.transaction() as db:
         existing = prior_analysis(db, key)
@@ -41,6 +41,8 @@ async def analyse(store,row):
         report_id = existing.id if existing else str(uuid4())
         try:
             direction,reports = technical_report(row)
+            if review:
+                reports["batchReview"] = review
             report = dict(id=report_id,direction=direction,reports=reports,provider="LOCAL_TECHNICAL")
         except (ValueError,TypeError,KeyError,ArithmeticError):
             report = None

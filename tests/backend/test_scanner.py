@@ -8,7 +8,7 @@ from unittest.mock import patch
 from test_auth import authenticated
 from main import app
 from modules.M1_stock_selection.scanner.indicators import describe
-from schemas.discovery_schema import Profile
+from schemas.m1_discovery_schema import Profile
 from modules.M1_stock_selection.scanner.providers import Cached,parse_index
 from modules.M1_stock_selection.scanner.ranking import rank
 from utils.nse_session import IST
@@ -61,6 +61,56 @@ class ScannerTests(TestCase):
         self.assertEqual(status.status_code, 200, status.text)
         self.assertEqual(status.json()["id"], key)
         return self.c.get(f"/api/v1/scanner/{key}/results").json()
+
+    def test_news_contradictions_and_batch_forward(self):
+        headlines = [dict(title="Alpha AAA "+text,url="https://news.google.com/"+str(i),
+                          published=NOW.isoformat(),publisher="reuters.com")
+                     for i,text in enumerate(("wins order","denies order"))]
+        future = dict(headlines[0],title="Alpha AAA future",url="future",
+                      published=(NOW+timedelta(hours=1)).isoformat())
+        with patch("modules.M1_stock_selection.scanner.news.news_search",return_value=headlines+[future]), \
+             patch("modules.M2_tradingagents.analysis.research.analyse",
+                   return_value={"output":{"report":"Conflicting claims"}}) as review:
+            data=self.scan(momentum=False,news=True,analysisMode="AI_ASSISTED",forward=3)
+        self.assertEqual(data["scan"]["selected"],1)
+        self.assertEqual(data["scan"]["forwarded"],1)
+        row=data["rows"][0]
+        self.assertEqual(len(row["discovery"]["news_evidence"]),2)
+        self.assertEqual(row["analysis"]["reports"]["batchReview"],"Conflicting claims")
+        review.assert_called_once()
+
+    def test_news_failure_and_funds(self):
+        with patch("modules.M1_stock_selection.scanner.news.news_search",side_effect=TimeoutError):
+            data=self.scan(news=True,unusual=True)
+        self.assertTrue(data["scan"]["newsUnavailable"])
+        self.assertEqual(data["scan"]["selected"],3)
+        data=self.scan(mode="MANUAL",symbols=["AAA","AAA"],capitalLimit=300,lotSize=2)
+        self.assertEqual(data["scan"]["status"],"NO_MATCHES")
+        self.assertEqual(len(data["rows"]),1)
+        self.assertEqual(data["rows"][0]["discovery"]["affordability_status"],"INSUFFICIENT")
+
+    def test_profile_jobs_claim_once(self):
+        from modules.M1_stock_selection.discovery import start_due_profile
+        for horizon in ("SWING","SHORT_TERM"):
+            profile=Profile(horizon=horizon,scheduleAt="10:15")
+            self.assertEqual(sum(profile.weights.values()),100)
+            self.s.store.profiles(horizon,profile)
+        with patch.object(self.s,"start",return_value=True) as start:
+            self.assertTrue(start_due_profile(self.s,NOW))
+            self.assertTrue(start_due_profile(self.s,NOW))
+            self.assertIsNone(start_due_profile(self.s,NOW))
+            self.assertEqual(start.call_count,2)
+
+    def test_optional_dhan_filters(self):
+        from modules.M4_execution.gateways.desk_broker import DhanBroker
+        from unittest.mock import Mock
+        broker=DhanBroker()
+        depth=dict(buy=[dict(price=99)],sell=[dict(price=101)])
+        broker.api.read=Mock(side_effect=[{"data":{"NSE_EQ":{"1":{"depth":depth}}}},
+                                         {"securityId":"1","data":{"CO":{"EPS":"4.2"}}}])
+        self.assertEqual(broker.cash_spreads(["1","2"]),{"1":2})
+        self.assertEqual(broker.cash_eps("1"),4.2)
+        self.assertEqual(self.scan(unusual=True,minEps=1)["scan"]["status"],"NO_MATCHES")
 
     def test_indicators(self):
         r,bars=describe(candles(),5,NOW)

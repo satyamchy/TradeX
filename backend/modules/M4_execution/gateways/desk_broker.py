@@ -2,7 +2,7 @@
 
 from config.settings import live_ready
 from threading import RLock
-from modules.M6_activity.events import operation
+from modules.M6_activity.activity import operation
 from .dhan_service import DhanAPI, Denied
 from .dhan_service import budget, check
 
@@ -139,6 +139,29 @@ class DhanBroker:
                 fromDate=str(start), toDate=str(end)), refresh=True)
         return self.read("intraday_minute_data", security, exchange+"_EQ", "EQUITY",
                          str(start), str(end), minutes)
+
+    def cash_spreads(self, ids):
+        """One full quote batch. Missing or crossed depth remains unknown."""
+        packets = self.api.read("getQuote",body={"NSE_EQ":list(map(int,ids))},refresh=True)["data"]["NSE_EQ"]
+        spreads = {}
+        for key in ids:
+            try:
+                depth = packets[str(key)]["depth"]
+                bid, ask = (float(depth[side][0]["price"]) for side in ("buy","sell"))
+                if 0 < bid <= ask < float("inf"):
+                    spreads[str(key)] = 200*(ask-bid)/(ask+bid)
+            except (KeyError,IndexError,TypeError,ValueError):
+                continue
+        return spreads
+
+    def cash_eps(self, security_id, refresh=False):
+        from math import isfinite
+        packet = self.api.read("fetchFundamentalData", body=dict(securityId=str(security_id),
+            exchangeSegment="NSE_EQ",instrument="EQUITY",metrics=["CO"]),refresh=refresh)
+        if str(packet.get("securityId"))!=str(security_id):
+            return None
+        value = float(packet["data"]["CO"]["EPS"])
+        return value if isfinite(value) else None
 
     def quotes(self, symbols):
         """Batch read last trades. Never substitute a candle for an absent quote."""

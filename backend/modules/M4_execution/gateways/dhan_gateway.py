@@ -58,7 +58,7 @@ _SDK_WRITES = {"place_order", "cancel_order"}
 
 
 async def _call(method_name: str, *args: Any, creds: tuple[str, str] | None = None, **kwargs: Any) -> Any:
-    from modules.M6_activity.events import operation
+    from modules.M6_activity.activity import operation
 
     with operation("M4", "api_call", provider="dhan", method=method_name):
         return await _sdk_call(method_name, *args, creds=creds, **kwargs)

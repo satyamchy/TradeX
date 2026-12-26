@@ -13,7 +13,8 @@ from modules.M2_tradingagents.analysis.history import Yahoo
 from models.scan import Store
 from config.settings import ROOT
 from modules.M1_stock_selection.scanner.indicators import describe, benchmark, freshness
-from modules.M1_stock_selection.scanner.ranking import rank
+from modules.M1_stock_selection.scanner.ranking import rank, assess, discovery_result
+from modules.M1_stock_selection.scanner.news import start_news, collect_news, evidence
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +80,7 @@ class Scanner:
         try:
             self.update("Loading stock universe",1)
             self.record("Scan started",scanId=key,provider=q.provider)
+            tasks = start_news(now_ist()) if q.news else []
             universe,source = {},"Manual list"
             if q.mode!="MANUAL" and q.universe!="Watchlist":
                 universe,source = self.index.load(int(q.universe.split()[-1]))
@@ -91,6 +93,8 @@ class Scanner:
                         pass
                 for s in q.symbols:
                     universe.setdefault(s,known.get(s,dict(symbol=s,company=None,sector=None)))
+            if q.sector.strip():
+                universe = {s:r for s,r in universe.items() if q.sector.strip().casefold() in (r.get("sector") or "").casefold()}
             names = list(universe)
             total = len(names)
             self.update("Fetching market data",4,total=total,membership=source)
@@ -153,7 +157,20 @@ class Scanner:
                 self.store.save(self.current)
                 return
             self.update("Applying screening conditions",87)
+            if q.maxSpreadPct is not None or q.minEps is not None:
+                self.providers["Dhan"].provider.enrich(rows,q,self.cancel)
+            events,partial = collect_news(tasks,now_ist(),q.horizon)
+            with self.store.paper.transaction() as db:
+                wallet = db.wallet("NSE")
+            for row in rows:
+                if "price" in row:
+                    assess(row,wallet,q)
+                    row["news"] = evidence(row,events)
             rows = rank(rows,q,reference)
+            for row in rows:
+                if "price" in row:
+                    row["discovery"] = discovery_result(row,q)
+            self.current = dict(self.current,newsUnavailable=partial,newsCount=len(events))
             self.update("Ranking stocks",91)
             picked = [r for r in rows if r["selected"]]
             rejected = Counter(r["reason"] for r in rows if not r["selected"])
@@ -169,7 +186,7 @@ class Scanner:
                 if targets:
                     self.forward(key,targets,automatic=True)
             status = "COMPLETED" if picked else "NO_MATCHES"
-            if failures==total:
+            if total and failures==total:
                 status = "FAILED"
             if self.cancel.is_set():
                 status = "STOPPED"
@@ -202,17 +219,30 @@ class Scanner:
             items = [rows[s] for s in dict.fromkeys(symbols)]
             if not all(r["selected"] for r in items):
                 raise ValueError("Only shortlisted stocks can be analysed")
+            batch = [r["discovery"] for r in items if not r.get("analysis") and
+                     r.get("discovery",{}).get("recommended_analysis_mode")=="AI_ASSISTED" and
+                     datetime.fromisoformat(r["discovery"]["expiry"])>=now_ist()]
+            review = None
+            if batch and not (automatic and self.cancel.is_set()):
+                from types import SimpleNamespace
+                from modules.M2_tradingagents.analysis.research import analyse as research
+                try:
+                    review = research(SimpleNamespace(paper=self.store.paper),SimpleNamespace(
+                        kind="discovery",key=uuid4().hex,journey=key,symbol=None,evidence=batch))["output"]["report"]
+                except Exception:
+                    review = "AI review unavailable. Technical validation only."
             for row in items:
                 if not self.store.paper.controls["ai_analysis"] or (automatic and self.cancel.is_set()):
                     break
                 if row.get("analysis"):
                     continue
                 state = freshness(datetime.fromisoformat(row["timestamp"]),now_ist(),row["minutes"])
-                if state=="Stale" or (automatic and state!="Delayed / unverified"):
+                expired = row.get("discovery") and datetime.fromisoformat(row["discovery"]["expiry"])<now_ist()
+                if expired or state=="Stale" or (automatic and state!="Delayed / unverified"):
                     row["module2"] = "Expired · rescan"
                 else:
                     try:
-                        row["analysis"] = asyncio.run(analyse(self.store,row))
+                        row["analysis"] = asyncio.run(analyse(self.store,row,review))
                         row["module2"] = "Completed"
                     except Exception:
                         log.exception("Local technical analysis failed for %s",row["symbol"])

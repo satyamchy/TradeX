@@ -5,7 +5,7 @@ import { useCandles } from '../hooks/useScanner'
 import type { Row } from '../services/api'
 
 const fields: Record<string, string> = {
-  rank: '#', symbol: 'Symbol', score: 'Score', reason: 'Reason', module2: 'Module 2',
+  rank: '#', symbol: 'Symbol', priority:'Priority', affordability:'Paper funds', score: 'Score', reason: 'Reason', module2: 'Module 2',
   price: 'Close ₹', change: 'Change %', relativeVolume: 'RVOL ×', rsi: 'RSI', vwap: 'VWAP',
   ema9: 'EMA 9', ema21: 'EMA 21', ema50: 'EMA 50', ema200: 'EMA 200', breakout: 'Breakout', sector: 'Sector', company: 'Company',
   provider: 'Source', fetchedAt: 'Last fetched', freshness: 'Freshness', timestamp: 'Bar close · IST'
@@ -28,7 +28,10 @@ function Detail({ row: r, close }: { row: Row, close: () => void }) {
   return <section>
     <div className="controls"><h3>{r.symbol} · {r.company} · {r.provider} · {r.freshness}</h3>
       <button className="ml-auto" onClick={close}>Close detail</button></div>
-    <small>Journey {r.journey_id}</small>
+    <details><summary>View Journey</summary><p>{r.journey_id} / Scan {r.scanId}</p>
+      <p>{r.discovery?.discovery_methods?.join(' + ')} / {r.reason} / M2 {r.module2}</p>
+      <p>{r.discovery?.warnings?.join(' / ')}</p></details>
+    {r.news?.map((n:Row)=><p key={n.url}><a href={n.url} target="_blank" rel="noreferrer">{n.title}</a> ({n.publisher}, {n.published}) / {n.exposure}</p>)}
     <p>{r.selected ? 'Selected' : 'Rejected'} · {r.reason}</p>
     {r.price != null && <>
       <select value={line} onChange={e => set(e.target.value)}>
@@ -36,7 +39,7 @@ function Detail({ row: r, close }: { row: Row, close: () => void }) {
         <option value="vwap">VWAP</option><option value="upper lower">Bollinger bands</option></select>
       {chart.data?.expired ? "Chart cache expired. Run a new scan for fresh candles." : chart.data ? <Chart bars={chart.data.bars} lines={line.split(' ')} volume /> : chart.error?.message || <button disabled={chart.isFetching} onClick={()=>chart.refetch({cancelRefetch:false})}>Fetch saved chart</button>}
       <p>{r.timestamp} · Volume {fmt(r.volume)} vs {fmt(r.averageVolume)} across {r.comparableDays} comparable sessions. Sector return is an equal-weight peer comparison within this scan.</p>
-      <Table rows={[{ support: fmt(r.support), resistance: fmt(r.resistance), niftyPct: fmt(r.nifty), sectorPct: fmt(r.sectorChange), relativePct: fmt(r.relativeStrength), ema50: fmt(r.ema50), ema200: fmt(r.ema200), atr: fmt(r.atr), macd: fmt(r.macd) }]} />
+      <Table rows={[{ support: fmt(r.support), resistance: fmt(r.resistance), niftyPct: fmt(r.nifty), sectorPct: fmt(r.sectorChange), relativePct: fmt(r.relativeStrength), ema50: fmt(r.ema50), ema200: fmt(r.ema200), eps: fmt(r.eps), spreadPct: fmt(r.spreadPct), gapPct: fmt(r.gap), dailySma5: fmt(r.dailySma5), dailySma10: fmt(r.dailySma10), atr: fmt(r.atr), macd: fmt(r.macd) }]} />
       <h3>Points · {r.score} / 100</h3><Table rows={[r.breakdown]} />
       {Object.entries(r.conditions as Record<string, Row>).map(([group, conditions]) =>
         <div className="controls" key={group}><b>{group}</b>{Object.entries(conditions).map(([k, v]) =>
@@ -71,6 +74,11 @@ export function Results({ scan, rows, pending, send }: Props) {
   const selected = picks.filter(s => eligible.includes(s))
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   return <>
+    {scan.config?.news&&<details open><summary>News and affected sectors ({scan.newsCount??0} headlines screened)</summary>
+      {scan.newsUnavailable&&<p>Some feeds unavailable. Market screening continues.</p>}
+      <p>Reported headlines only. Sector matches need exposure checks.</p>
+      {rows.filter(r=>r.news?.length).slice(0,10).map(r=><p key={r.symbol}><button onClick={()=>inspect(r.symbol)}>{r.symbol} / {r.sector}</button> {r.news[0].title}</p>)}
+    </details>}
     <div className="controls">
       <select value={scope} onChange={e => { selectScope(e.target.value); go(0) }}>{['Selected', 'Rejected', 'All'].map(x => <option key={x}>{x}</option>)}</select>
       <input placeholder="Stock, sector or reason" value={term} onChange={e => { search(e.target.value); go(0) }} />

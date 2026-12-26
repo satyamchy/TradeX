@@ -7,7 +7,7 @@ exists that is not described here.
 
 ```
 caller (Module 1 / manual / API / CLI)
-   -> __init__.analyze_stock / analyze_stocks     (or router.py, __main__.py)
+   -> analysis/analysis.py -> analyze_stock / analyze_stocks
    -> schemas.AnalysisRequest                     validates symbol, profile, date
    -> service.TradingAgentsService.analyze
         - dhan_data  : decides + prepares optional Dhan prices
@@ -22,6 +22,7 @@ caller (Module 1 / manual / API / CLI)
 
 | File | What it is for | Main things inside | Used by |
 |---|---|---|---|
+| `analysis/analysis.py` | Validate requests and reuse the configured service. | `analyze_stock()`, `analyze_stocks()`, `get_service()` | Public package and CLI |
 | `__init__.py` | Public entry points. Puts `vendor/` on `sys.path` so the upstream code imports unchanged. Loads no LLM library. | `analyze_stock()`, `analyze_stocks()`, `get_service()` | other modules, `__main__.py` |
 | `__main__.py` | Command line runner: `python -m modules.M2_tradingagents RELIANCE TCS`. | `main()`, `--candidates-file` (Module 1 JSON), `--dhan/--no-dhan` | you, scripts |
 | `backend/config/analysis_settings.py` | The one place for configuration, read from env / `.env`: LLM provider+models, retries, Dhan switches, knowledge file. Holds no secrets. | `M2Settings`, `M2Settings.from_env()` | `service.py` |

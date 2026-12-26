@@ -49,6 +49,15 @@ it('searches by company, runs hybrid scan and submits the shortlist',async()=>{
  expect(await screen.findByText('Local research report')).toBeTruthy()
 })
 
+it('sends the selected horizon, event discovery and paper cap',async()=>{
+ const calls=mount()
+ fireEvent.change(await screen.findByLabelText(/Research horizon/),{target:{value:'SHORT_TERM'}})
+ fireEvent.click(screen.getByLabelText('News and events'))
+ fireEvent.change(screen.getByLabelText('Total capital cap (INR)'),{target:{value:'5000'}})
+ fireEvent.click(screen.getByText('Run scanner'))
+ await waitFor(()=>expect(calls[0]?.body).toMatchObject({horizon:'SHORT_TERM',minutes:15,news:true,capitalLimit:5000}))
+})
+
 it('opens rejected rows when no matches qualify',async()=>{
  mount(true)
  fireEvent.click(await screen.findByText('Run scanner'))

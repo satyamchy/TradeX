@@ -12,3 +12,5 @@ Desk Guardian, activity and refresh routes use routes/route_trading.py. Market a
 
 
 routes/__init__.py registers desk and pipeline independently. route_trading includes the desk subrouters. The desk exposes 60 documented operations across 51 paths, the hidden scanner page and /api/v1/events WebSocket. Static files are mounted last. The pipeline profile has 33 default operations on 31 paths. Its extra paper routes require legacy_paper_automation. The standalone m2 preview has four operations. Never mount optional profiles under desk. Preserve generated Command component names for API clients.
+
+Existing scanner endpoints accept optional news, sector, allocation, priorities and scheduleAt fields. Ranked rows include discovery evidence. Only saved profiles activate schedules.

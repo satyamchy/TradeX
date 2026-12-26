@@ -50,7 +50,7 @@ def test_legacy_exit_requires_positive_net_without_a_grant(mark, fill):
 
 def test_observer_failure_never_repeats_or_masks_submission(monkeypatch):
     monkeypatch.setattr(tracking, "active", lambda: True)
-    monkeypatch.setattr(tracking, "emit", Mock(side_effect=RuntimeError("sink unavailable")))
+    monkeypatch.setattr(tracking, "log_activity", Mock(side_effect=RuntimeError("sink unavailable")))
     submit = Mock(side_effect=["sent", TimeoutError("unknown")])
 
     @tracking.observed("M4", "broker_submit")
@@ -134,3 +134,70 @@ def test_desk_audit_is_best_effort_after_commit():
     record_request(desk, "/api/v1/paper", 200, perf_counter())
     desk.paper.record.assert_called_once()
     desk.paper.process.assert_not_called()
+
+
+def test_discovery_rejects_invalid_saved_profile_before_start():
+    from modules.M1_stock_selection.discovery import discover_stocks
+
+    scanner = Mock()
+    with pytest.raises(ValueError):
+        discover_stocks(scanner, {"minutes": 7})
+    scanner.start.assert_not_called()
+
+
+def test_analysis_entry_uses_configured_service(monkeypatch):
+    from modules.M2_tradingagents import analyze_stock
+    from modules.M2_tradingagents.analysis import analysis
+
+    service = Mock()
+    monkeypatch.setattr(analysis, "_default_service", service)
+    assert analyze_stock("TCS", use_dhan=False) is service.analyze.return_value
+    request, = service.analyze.call_args.args
+    assert request.symbol == "TCS" and request.use_dhan is False
+
+
+def test_decision_requires_completed_owner_analysis():
+    from modules.M3_decision_engine.decision import AnalysisUnavailable, evaluate_trade
+    from schemas.common_schema import AnalysisStatus
+
+    analyses, decisions = AsyncMock(), AsyncMock()
+    analyses.get_analysis.return_value = SimpleNamespace(status=AnalysisStatus.PENDING)
+    key = uuid4()
+    with pytest.raises(AnalysisUnavailable):
+        asyncio.run(evaluate_trade(analyses, decisions, key, owner_id=8, strategy_key="test"))
+    analyses.get_analysis.assert_awaited_once_with(key, owner_id=8)
+    decisions.evaluate_entry.assert_not_awaited()
+
+
+def test_order_entry_rejects_mismatched_intent():
+    from modules.M4_execution.orders import DecisionNotExecutable, execute_order
+
+    decisions, executions = AsyncMock(), AsyncMock()
+    key = uuid4()
+    decisions.get_decision.return_value = SimpleNamespace(
+        decision_id=key, status=DecisionStatus.BUY_APPROVED, order_intent=SimpleNamespace(decision_id=uuid4())
+    )
+    with pytest.raises(DecisionNotExecutable):
+        asyncio.run(execute_order(decisions, executions, key, owner_id=7, mode=ExecutionMode.PAPER))
+    decisions.get_decision.assert_awaited_once_with(key, owner_id=7)
+    executions.execute_order.assert_not_awaited()
+
+
+def test_activity_entry_retains_scope_filters_fields_and_tolerates_failure():
+    from modules.M6_activity import events
+    from modules.M6_activity.activity import log_activity
+
+    sink = Mock()
+    token = events.install(sink)
+    trace = str(uuid4())
+    try:
+        with events.scope(7, trace, "TCS"):
+            log_activity("M5", "monitor", inputs={"quantity": 2, "password": "redact"})
+            row, = sink.offer.call_args.args
+            assert row[2:7] == (7, trace, "TCS", "M5", "monitor")
+            assert row[9]["quantity"] == 2 and "password" not in row[9]
+            sink.offer.side_effect = OSError("disk full")
+            log_activity("M5", "monitor")
+            assert sink.offer.call_count == 2
+    finally:
+        events.restore(token)

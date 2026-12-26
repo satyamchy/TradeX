@@ -25,10 +25,17 @@ def reference(node):
     return ast.unparse(node).rsplit(".", 1)[-1]
 
 
-def test_declarations_and_dependencies():
+def violations(sources):
     errors = []
-    for path, tree in application_sources():
+    for path, tree in sources:
         root = path.parts[0]
+        if root == "modules" and (path.stem in {"schemas", "routes", "router", "models"}
+                                  or path.stem.startswith("route_") or path.stem.endswith("_schema")):
+            errors.append((path, "reserved application filename"))
+        if root in ("routes","controllers") and any(
+            word in path.stem for word in ("discovery","screener","stock_selection","scanner")
+        ) and not path.stem.startswith("m1_"):
+            errors.append((path,"M1 prefix required"))
         aliases = {}
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -36,7 +43,7 @@ def test_declarations_and_dependencies():
                     aliases[item.asname or item.name] = item.name
                     package = node.module if isinstance(node, ast.ImportFrom) else item.name
                     top = (package or "").split(".")[0]
-                    if top == "dhanhq" and "M4_execution" not in path.parts:
+                    if top == "dhanhq" and path.parts[:2] != ("modules", "M4_execution"):
                         errors.append((path, "Dhan SDK"))
                     if root in ("modules", "models", "schemas") and top in ("routes", "controllers"):
                         errors.append((path, package))
@@ -66,9 +73,49 @@ def test_declarations_and_dependencies():
                     errors.append((path, name))
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and root != "routes":
                 for decorator in node.decorator_list:
-                    if isinstance(decorator, ast.Call) and ast.unparse(decorator.func).split(".")[0] in ("app", "router"):
+                    if (isinstance(decorator, ast.Call) and isinstance(decorator.func, ast.Attribute)
+                            and decorator.func.attr in {"get", "post", "put", "patch", "delete", "options",
+                                                        "head", "websocket", "api_route", "route"}):
                         errors.append((path, node.name))
+    return errors
+
+
+def test_declarations_and_dependencies():
+    errors = violations(application_sources())
     assert not errors, errors
+
+
+@pytest.mark.parametrize("path, source, invalid", [
+    ("routes/route_discovery.py", "", True),
+    ("controllers/m1_discovery_controller.py", "", False),
+    ("modules/M5/schemas.py", "", True),
+    ("modules/M2/routes.py", "", True),
+    ("controllers/analysis_controller.py", "from pydantic import BaseModel as BM\nclass Input(BM): pass", True),
+    ("modules/M3/dhan_client.py", "import dhanhq as sdk", True),
+    ("routes/route_analysis.py", "class Stock(Base): pass", True),
+    ("modules/M2/service.py", "@api.get('/stocks')\ndef stocks(): pass", True),
+    ("schemas/analysis_schema.py", "class Input(BaseModel): pass", False),
+    ("models/stock_analysis.py", "class Stock(Base): pass", False),
+    ("modules/M3/service.py", "from models import order\nfrom modules.M6_activity.activity import log_activity", False),
+])
+def test_placement_examples(path, source, invalid):
+    assert bool(violations([(Path(path), ast.parse(source))])) is invalid
+
+
+@pytest.mark.parametrize("module, function", [
+    ("M1_stock_selection.discovery", "discover_stocks"),
+    ("M2_tradingagents.analysis.analysis", "analyze_stock"),
+    ("M3_decision_engine.decision", "evaluate_trade"),
+    ("M4_execution.orders", "execute_order"),
+    ("M5_position_monitoring.guardian.guardian", "evaluate_position"),
+    ("M6_activity.activity", "log_activity"),
+])
+def test_module_entry_points(module, function):
+    from importlib import import_module
+
+    entry = import_module("modules." + module)
+    target = getattr(entry, function)
+    assert callable(target) and target.__module__ == entry.__name__
 
 
 def test_import_graph_is_acyclic():

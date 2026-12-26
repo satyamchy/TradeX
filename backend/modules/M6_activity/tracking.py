@@ -6,7 +6,8 @@ from inspect import iscoroutinefunction
 from time import perf_counter
 from uuid import UUID, uuid4
 
-from .events import active, current_scope, emit, fields, identifier, scope
+from .activity import log_activity
+from .events import active, current_scope, fields, identifier, scope
 
 
 def _inputs(source):
@@ -25,22 +26,22 @@ def _record_result(module, action, source, result, started):
     if action in {"select", "manual_seed"}:
         candidates = result.candidates if action == "select" else [result]
         for item in candidates:
-            emit(module, "selected", started=started, correlation=item.candidate_id,
+            log_activity(module, "selected", started=started, correlation=item.candidate_id,
                  symbol=item.instrument.symbol, inputs=inputs,
                  outputs={**fields(item, "candidate_id", "batch_id", "selection_mode", "validation_status"),
                           "reason": "MANUAL_SEED" if action == "manual_seed" else "USER_SELECTED"},
                  key=item.candidate_id)
         for index, rejection in enumerate(getattr(result, "rejections", [])):
-            emit(module, "rejected", started=started, correlation=result.batch_id,
+            log_activity(module, "rejected", started=started, correlation=result.batch_id,
                  symbol=rejection.normalized_symbol, status="rejected", inputs=inputs, error=rejection.code,
                  outputs={"reason": rejection.code}, key=f"{result.batch_id}:{index}")
         return
     if action == "rank":
         if not result:
-            emit(module, "rank", started=started, inputs={**inputs, **fields(source, "index", "limit")},
+            log_activity(module, "rank", started=started, inputs={**inputs, **fields(source, "index", "limit")},
                  outputs={"count": 0})
         for item in result:
-            emit(module, "ranked", started=started, symbol=item.symbol,
+            log_activity(module, "ranked", started=started, symbol=item.symbol,
                  inputs={**inputs, **fields(source, "index", "limit")},
                  outputs=fields(item, "ltp", "score", "rsi", "volume_ratio", "percent_change",
                                 "atr_percent", "vwap_deviation_percent"))
@@ -79,7 +80,7 @@ def _record_result(module, action, source, result, started):
         stable = (f"{result.position_id}:{result.market_data_at}:{result.current_price}:"
                   f"{result.action}:{result.trigger_reason}:{source.confirmed_open_quantity}:{result.status}:"
                   f"{source.rules.version}:{source.rules.stop_loss_price}:{source.rules.target_price}")
-    emit(module, action, started=started, inputs=inputs, outputs=outputs, error=error,
+    log_activity(module, action, started=started, inputs=inputs, outputs=outputs, error=error,
          status="rejected" if status == "REJECTED" else "error" if error else "ok",
          correlation=result.analysis_id if action == "queued" else None,
          symbol=getattr(result, "symbol", None), key=stable)
@@ -120,7 +121,7 @@ def observed(module, action):
                     yield finish
                 except Exception as exc:
                     try:
-                        emit(module, action, status="error", started=started, inputs=_inputs(source),
+                        log_activity(module, action, status="error", started=started, inputs=_inputs(source),
                              error=type(exc).__name__)
                     except Exception:
                         pass

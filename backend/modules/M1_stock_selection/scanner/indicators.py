@@ -75,7 +75,15 @@ def describe(raw, minutes, now, *, studied=False):
              "support","resistance","rangeHigh","rangeLow","previousOpen","previousHigh",
              "previousLow","previousClose","shortSma","longSma")}
     change = 100*(p/b["previousClose"]-1)
-    return dict(price=p,change=change,volume=volume,averageVolume=fmean(baseline),
+    opening = 15//minutes
+    closes = [day[-1]["close"] for day in days[:-1]
+              if len(day)==375//minutes and complete(day,375//minutes,minutes)]
+    def daily_mean(period):
+        return fmean(closes[-period:]) if len(closes)>=period else None
+    return dict(dailySma5=daily_mean(5),dailySma10=daily_mean(10),gap=100*(current[0]["open"]/b["previousClose"]-1),
+                orb=n>opening and p>max(x["high"] for x in current[:opening]),
+                retest=bars[-2].get("resistance") is not None and bars[-2]["close"]>bars[-2]["resistance"]>=b["low"] and p>bars[-2]["resistance"],
+                price=p,change=change,volume=volume,averageVolume=fmean(baseline),
                 comparableDays=len(baseline),relativeVolume=volume/fmean(baseline),
                 turnover=sum(x["close"]*x["volume"] for x in current),
                 dayOpen=current[0]["open"],dayHigh=max(x["high"] for x in current),

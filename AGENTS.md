@@ -17,3 +17,5 @@ Read the relevant .codex architecture documents before architectural changes. Fo
 - Place business logic in the responsible M1 through M6 module. All Dhan communication belongs in M4. Jobs call services directly.
 - Reuse existing functions before introducing abstractions. Avoid unrelated changes and unnecessary dependencies.
 - Run the relevant regression and architecture tests after changes. Run backend/.venv/Scripts/python.exe tests/regression.py backend from the repository root for the backend suite.
+
+M1 route and controller filenames must start with m1_. Keep desk discovery Pydantic contracts in backend/schemas/m1_discovery_schema.py.

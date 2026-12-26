@@ -9,7 +9,8 @@ from time import perf_counter
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.tracers.context import register_configure_hook
 
-from .events import current_scope, emit, scope
+from .activity import log_activity
+from .events import current_scope, scope
 
 
 INDICATORS = frozenset(("rsi", "macd", "macds", "macdh", "boll", "boll_ub", "boll_lb", "atr",
@@ -51,7 +52,7 @@ class ResearchObserver(BaseCallbackHandler):
         if entry:
             started, action, inputs = entry
             with scope(*self.context):
-                emit("M2", action, started=started, inputs=inputs, outputs=outputs,
+                log_activity("M2", action, started=started, inputs=inputs, outputs=outputs,
                      error=error, status="error" if error else "ok", key=run_id)
 
     def on_llm_end(self, response, *, run_id, **kwargs):
@@ -96,7 +97,7 @@ class ResearchObserver(BaseCallbackHandler):
         if entry:
             started, action, inputs = entry
             with scope(*self.context):
-                emit("M2", "retry", started=started, inputs={**inputs, "method": action},
+                log_activity("M2", "retry", started=started, inputs={**inputs, "method": action},
                      outputs={"retry_attempt": attempt}, key=f"{run_id}/{attempt}")
 
     def on_llm_error(self, error, *, run_id, **kwargs):

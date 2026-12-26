@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 from routes.route_paper import router as paper
-from routes.route_discovery import router as scanner
+from routes.m1_discovery_routes import router as scanner
 from typing import Literal
 from fastapi import Header, Request
 from controllers import trading_controller

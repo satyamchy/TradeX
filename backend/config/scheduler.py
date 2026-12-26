@@ -21,6 +21,17 @@ from models.accounts import User, CONTROL_FIELDS
 
 
 
+async def scheduled_discovery(scanner):
+    from modules.M1_stock_selection.discovery import start_due_profile
+    import logging
+    while True:
+        await asyncio.sleep(30)
+        try:
+            await asyncio.to_thread(start_due_profile,scanner)
+        except Exception as exc:
+            logging.warning("Scheduled discovery unavailable (%s)",type(exc).__name__)
+
+
 class Desks:
     def __init__(self, db):
         self.db = db
@@ -47,7 +58,7 @@ class Desks:
             scope = sha256(client.encode()).hexdigest()[:20]
             state.guardian = GuardianService(state.paper,state.market,scope)
             state.activity = None  # desk events are persisted atomically in activity_logs
-            state.tasks = []
+            state.tasks = [asyncio.create_task(scheduled_discovery(state.scanner))]
             if auth:
                 await asyncio.to_thread(auth.maintain)
                 state.tasks.append(asyncio.create_task(auth.schedule()))

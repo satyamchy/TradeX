@@ -1,7 +1,8 @@
 from fastapi import Depends, HTTPException, Query, Request
 
-from schemas.discovery_schema import UNIVERSES, Forward, Profile
-from schemas.scanner_schema import Saved
+from modules.M1_stock_selection.discovery import discover_stocks
+from schemas.m1_discovery_schema import UNIVERSES, Forward, Profile
+from schemas.m1_discovery_schema import Saved
 
 
 def desk(request:Request):
@@ -28,7 +29,7 @@ def strategies():
 # Stock Scanner starts a scan.
 def run(q:Profile,s=Depends(desk)):
     try:
-        return s.start(q)
+        return discover_stocks(s, q)
     except RuntimeError as exc:
         raise HTTPException(409,str(exc)) from None
 

@@ -2,7 +2,7 @@ from typing import Literal
 from uuid import UUID
 from pydantic import BaseModel, Field
 from schemas.market_schema import Query as Instrument, STRATEGIES
-from schemas.discovery_schema import Symbol
+from schemas.m1_discovery_schema import Symbol
 
 
 class Receipt(BaseModel):

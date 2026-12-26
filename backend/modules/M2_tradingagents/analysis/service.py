@@ -8,7 +8,8 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from time import perf_counter
-from modules.M6_activity.events import emit, fields
+from modules.M6_activity.activity import log_activity
+from modules.M6_activity.events import fields
 from modules.M6_activity.tracking import observed
 from modules.M2_tradingagents.jobs.service import (
     AnalysisJobManager,
@@ -256,7 +257,7 @@ class AIAnalysisService:
                 provider_version=provider_output.provider_version,
                 started_at=started_at,
             )
-            emit("M2", "recommendation", started=analysis_start, symbol=result.symbol, key=analysis_id,
+            log_activity("M2", "recommendation", started=analysis_start, symbol=result.symbol, key=analysis_id,
                  inputs=fields(result, "candidate_id", "profile_key", "selected_analysts"),
                  outputs={**fields(result, "direction", "source_rating", "quick_model", "deep_model"),
                           "data_source": result.report_artifacts.get("data_source"),

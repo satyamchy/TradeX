@@ -19,7 +19,7 @@ The token (``DHAN_ACCESS_TOKEN``) and ``DHAN_CLIENT_ID`` are read from the envir
 
 from __future__ import annotations
 
-from modules.M6_activity.events import operation
+from modules.M6_activity.activity import operation
 from modules.M4_execution.gateways.dhan_service import daily_candles
 
 import functools

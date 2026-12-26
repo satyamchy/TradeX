@@ -20,7 +20,8 @@ import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
-from modules.M6_activity.events import STANDALONE_OWNER, current_scope, operation, scope
+from modules.M6_activity.activity import operation
+from modules.M6_activity.events import STANDALONE_OWNER, current_scope, scope
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path

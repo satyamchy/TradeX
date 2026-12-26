@@ -14,7 +14,7 @@ def technical_report(r):
                         f"RSI {r['rsi']:.1f}. ATR ₹{r['atr']:.2f}.",
         "structure":f"Prior 20-bar support ₹{r['support']:.2f}, resistance ₹{r['resistance']:.2f}. "
                     f"Previous session range ₹{r['previousLow']:.2f}–₹{r['previousHigh']:.2f}.",
-        "scope":"Intraday technical snapshot only. No daily swing confirmation." if r["horizon"]=="SWING"
+        "scope":"Intraday technical validation only. Check daily trend separately." if r["horizon"]!="INTRADAY"
                 else "Research snapshot only. Recheck freshness before further review."
     }
     return direction.value,reports

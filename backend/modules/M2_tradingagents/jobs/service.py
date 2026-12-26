@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable
 from uuid import UUID
 
-from modules.M6_activity.events import operation, scope
+from modules.M6_activity.activity import operation
+from modules.M6_activity.events import scope
 from models.analysis_job import AnalysisJobRecord
 from models.analysis_job_queries import SqlAlchemyAnalysisJobRepository
 from schemas.job_schema import AnalysisJobView

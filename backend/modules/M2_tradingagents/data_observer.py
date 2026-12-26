@@ -3,7 +3,8 @@
 from functools import wraps
 from threading import Lock
 
-from modules.M6_activity.events import active, operation
+from modules.M6_activity.activity import operation
+from modules.M6_activity.events import active
 
 
 _lock = Lock()

@@ -19,7 +19,8 @@ from modules.M4_execution.service import ExecutionService
 from modules.M5_position_monitoring.exits import PositionExitWorkflow
 from modules.M5_position_monitoring.handoff import ExecutionPositionWorkflow
 from modules.M5_position_monitoring.rules import monitor_rules
-from modules.M6_activity.events import emit, scope
+from modules.M6_activity.activity import log_activity
+from modules.M6_activity.events import scope
 from schemas.common_schema import (
     AnalysisHorizon,
     AnalysisRequest,
@@ -244,7 +245,7 @@ class PaperTradingService:
                 async with self._gateway.exclusive():
                     return await self._reassess(symbol)
             except Exception as exc:
-                emit("M5", "reassessment", started=started, status="error", error=type(exc).__name__)
+                log_activity("M5", "reassessment", started=started, status="error", error=type(exc).__name__)
                 raise
 
     async def _reassess(self, symbol: str) -> PaperReassessmentView:
@@ -307,7 +308,7 @@ class PaperTradingService:
             ]
             realized, final = _calculate_lifecycle_pnl(entry_order, matching_exits, remaining)
             if final is not None:
-                emit("M5", "closed", key=intent.position_id, started=started,
+                log_activity("M5", "closed", key=intent.position_id, started=started,
                      outputs={"position_id": intent.position_id, "realized_pnl": realized})
             return PaperReassessmentView(
                 symbol=normalized,

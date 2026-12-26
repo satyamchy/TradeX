@@ -82,7 +82,7 @@ def test_owner(client, path):
         assert set(flags) == {"trading", "selling", "buying", "ai_analysis"}
         assert all(type(value) is bool for value in flags.values())
     elif path == "scanner/strategies":
-        from schemas.discovery_schema import Profile
+        from schemas.m1_discovery_schema import Profile
         assert Profile.model_validate(r.json()["defaults"]) == Profile()
         assert set(r.json()["rows"]) == {"Momentum", "Unusual volume", "EMA 50 > 200", "Breakout"}
     elif path == "snapshot":

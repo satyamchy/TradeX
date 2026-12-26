@@ -7,12 +7,36 @@ from urllib.parse import urlencode
 from uuid import uuid4
 from utils.encryption import decrypt_secret, encrypt_secret
 from utils.nse_session import now_ist,is_nse_cash_session_open,is_nse_holiday
-from schemas.discovery_schema import Profile
+from schemas.m1_discovery_schema import Profile
 from models import trading as t
 
 
+def discover_stocks(scanner, profile: Profile | dict):
+    """Start a manual or scheduled scan on the supplied user-scoped scanner."""
+    return scanner.start(Profile.model_validate(profile))
 
 
+def start_due_profile(scanner, now=None):
+    """Serialize simultaneous saved jobs behind the desk's single scanner."""
+    now = now or now_ist()
+    if not is_nse_cash_session_open(now.replace(second=0,microsecond=0)):
+        return
+    if scanner.thread and scanner.thread.is_alive():
+        return
+    for name, saved in scanner.store.profiles().items():
+        if not saved.get("scheduleAt"):
+            continue
+        profile = Profile.model_validate(saved)
+        hour, minute = map(int,profile.scheduleAt.split(":"))
+        due = now.replace(hour=hour,minute=minute,second=0,microsecond=0)
+        if not 0 <= (now-due).total_seconds() < 900:
+            continue
+        if not scanner.store.paper.agent_enabled("discovery"):
+            return
+        with scanner.store.paper.transaction() as db:
+            if not db.claim("m1-profile",f"{due.isoformat()}:{name}"):
+                continue
+        return discover_stocks(scanner,profile.model_copy(update={"refresh":True}))
 
 
 def slots(cfg,day):
@@ -47,7 +71,7 @@ def run_due(desk,now):
     error=None
     try:
         profile=desk.scanner.store.profiles()[cfg["profile"]]
-        run=desk.scanner.start(Profile.model_validate(profile))
+        run=discover_stocks(desk.scanner, profile)
         action,key="Scheduled discovery started",run["id"]
     except Exception as exc:
         action,key="Scheduled discovery failed",uuid4().hex

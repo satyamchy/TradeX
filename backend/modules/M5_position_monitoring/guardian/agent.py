@@ -3,6 +3,7 @@ from decimal import Decimal as D
 import httpx
 from modules.M5_position_monitoring.approvals import sale_terms, tick
 from modules.M5_position_monitoring.guardian.prompts import SYSTEM
+from .guardian import evaluate_position
 from schemas.guardian_schema import Advice,Evidence
 
 
@@ -18,24 +19,7 @@ class PositionGuardianAgent:
         return Advice.model_validate_json(response.json()["message"]["content"])
 
     def run(self,evidence:Evidence):
-        model = self.config.model
-        warning = None
-        if model:
-            try:
-                advice = self._infer(evidence)
-            except (httpx.HTTPError,ValueError,KeyError,TypeError):
-                warning = "Local model unavailable or invalid output. Using technical rules."
-                model = ""
-        if not model:
-            advice = self._technical(evidence)
-        qty = max(1,evidence.quantity//2) if advice.recommendation=="PARTIAL_EXIT" else evidence.quantity
-        terms = sale_terms(evidence.average,qty,advice.sellPrice)
-        action = {"EXIT_RECOMMENDED": "SELL", "TRAILING_STOP": "HOLD", "SET_TARGET": "HOLD"}.get(
-            advice.recommendation, advice.recommendation)
-        return dict(**advice.model_dump(mode="json"),action=action,source=model or "Technical rules",warning=warning,
-                    targetPct=str(round((advice.sellPrice/evidence.average-1)*100,2)),
-                    quantity=qty,expectedNet=terms["net"],estimatedFees=terms["fees"],
-                    observed=evidence.timestamp,indicators=evidence.indicators)
+        return evaluate_position(self, evidence)
 
     @staticmethod
     def _technical(e):

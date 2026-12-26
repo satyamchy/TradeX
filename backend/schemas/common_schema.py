@@ -57,6 +57,7 @@ class CandidateRejection(Contract):
 class AnalysisHorizon(StrEnum):
     INTRADAY = "INTRADAY"
     SWING = "SWING"
+    SHORT_TERM = "SHORT_TERM"
     RESEARCH = "RESEARCH"
 
 

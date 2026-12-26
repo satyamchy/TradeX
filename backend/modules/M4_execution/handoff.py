@@ -2,22 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Protocol
 from uuid import UUID
 
-from schemas.decision_schema import DecisionResult
-from schemas.execution_schema import ExecutionResult
-from modules.M4_execution.service import ExecutionServiceProtocol
-from schemas.common_schema import DecisionStatus, ExecutionMode, ExecutionRequest
 from config.logger import bind_log_context, reset_log_context
+from schemas.common_schema import ExecutionMode
+from schemas.execution_schema import ExecutionResult
 
-
-class DecisionNotExecutable(ValueError):
-    """Decision is missing, rejected, or has no Module 3 approved intent."""
-
-
-class ApprovedDecisionLookup(Protocol):
-    async def get_decision(self, decision_id: UUID, *, owner_id: int) -> DecisionResult | None: ...
+from .orders import ApprovedDecisionLookup, DecisionNotExecutable, execute_order
+from .service import ExecutionServiceProtocol
 
 
 class DecisionExecutionWorkflow:
@@ -34,26 +26,9 @@ class DecisionExecutionWorkflow:
         owner_id: int,
         mode: ExecutionMode,
     ) -> ExecutionResult:
-        decision = await self._decisions.get_decision(decision_id, owner_id=owner_id)
-        if decision is None:
-            raise DecisionNotExecutable("persisted decision was not found")
-        if decision.status not in {DecisionStatus.BUY_APPROVED, DecisionStatus.SELL_APPROVED}:
-            raise DecisionNotExecutable("decision is not approved for execution")
-        intent = decision.order_intent
-        if intent is None or intent.decision_id != decision.decision_id:
-            raise DecisionNotExecutable("approved decision has no matching persisted order intent")
-
-        tokens = bind_log_context(
-            module="workflows",
-            decision_id=str(decision_id),
+        return await execute_order(
+            self._decisions, self._executions, decision_id, owner_id=owner_id, mode=mode
         )
-        try:
-            return await self._executions.execute_order(
-                ExecutionRequest(order_intent_id=intent.order_intent_id, execution_mode=mode),
-                owner_id=owner_id,
-            )
-        finally:
-            reset_log_context(tokens)
 
     async def reconcile_order(self, order_id: UUID, *, owner_id: int) -> ExecutionResult:
         tokens = bind_log_context(module="workflows", order_id=str(order_id))

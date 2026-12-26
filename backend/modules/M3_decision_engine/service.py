@@ -10,7 +10,7 @@ from time import perf_counter
 from typing import Protocol
 from uuid import UUID, uuid5
 
-from modules.M6_activity.events import emit
+from modules.M6_activity.activity import log_activity
 from modules.M6_activity.tracking import observed
 from models.decision_queries import DecisionRepository
 from schemas.decision_schema import (
@@ -351,7 +351,7 @@ def _size_entry(
     quantity_by_risk = int((risk_budget / risk_per_share).to_integral_value(rounding=ROUND_DOWN))
     quantity_by_value = int((cash_cap / price).to_integral_value(rounding=ROUND_DOWN))
     quantity = min(quantity_by_risk, quantity_by_value)
-    emit("M3", "position_sizing", started=started, symbol=symbol, correlation=context.analysis.analysis_id,
+    log_activity("M3", "position_sizing", started=started, symbol=symbol, correlation=context.analysis.analysis_id,
          key=(context.analysis.analysis_id, policy.key, policy.version, quantity, price, risk_budget, cash_cap),
          inputs={"reference_price": price, "stop_loss": stop, "target": target,
                  "risk_budget": risk_budget, "cash_cap": cash_cap},

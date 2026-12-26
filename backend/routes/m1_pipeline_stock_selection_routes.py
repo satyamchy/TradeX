@@ -1,5 +1,5 @@
 from fastapi import APIRouter, status
-from controllers.pipeline_stock_selection_controller import create_candidates, list_candidates, get_candidate
+from controllers.m1_pipeline_stock_selection_controller import create_candidates, list_candidates, get_candidate
 from schemas.common_schema import Candidate, CandidateBatch
 
 router = APIRouter(prefix="/stock-selection/candidates", tags=["stock selection"])

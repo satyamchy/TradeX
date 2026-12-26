@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from controllers.discovery_controller import search, universes, strategies, run, history, profiles, save, forward, stop, status, results, details
+from controllers.m1_discovery_controller import search, universes, strategies, run, history, profiles, save, forward, stop, status, results, details
 
 router = APIRouter(prefix="/api/v1",tags=["Stock scanner"])
 router.get("/stocks/search")(search)
