@@ -63,3 +63,26 @@ def load_assessment(paper, analysis_id: UUID):
     if not data:
         raise AnalysisUnavailable("completed desk assessment was not found")
     return StockAnalysisResult.model_validate(data)
+
+
+
+def paper_research(db, state, symbol, now):
+    """An existing paper session keeps its strategy, sizing and approval gates."""
+    if state["demo"] or state["config"]["mode"]!="PAPER":
+        return None, None
+    from models.scan import latest_intraday_assessment
+    from schemas.m2_analysis_schema import StockAnalysisResult
+    data = latest_intraday_assessment(db,symbol,now.replace(hour=0,minute=0,second=0,microsecond=0))
+    if not data:
+        return None, None
+    result = StockAnalysisResult.model_validate(data)
+    link = dict(analysis_id=str(result.analysis_id),correlation_id=result.correlation_id,
+                recommendation=result.recommendation,reasoning=result.reasoning,
+                invalidation_conditions=result.invalidation_conditions,expiry=result.expiry.isoformat())
+    if result.recommendation!="CONSIDER_LONG":
+        return link, "M2 " + result.recommendation
+    if (result.data_freshness!="CURRENT" or not result.data_timestamp<=now<result.expiry
+            or result.data_timestamp.timestamp()>state["bar"]+300
+            or result.evidence.symbol!=symbol or result.exchange!="NSE"):
+        return link, "M2 evidence expired or incompatible"
+    return link, None

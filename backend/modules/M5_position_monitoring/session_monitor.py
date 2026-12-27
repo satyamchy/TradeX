@@ -18,7 +18,8 @@ def monitor(pos, bar, cfg, daily, force=None):
     end = ist(bar["time"] + 300)
     mark = price(bar["close"])
     target, stop = D(pos["target"]), D(pos["stop"])
-    row = dict(id=pos["journey_id"], symbol=pos["symbol"], available=pos["quantity"], average=pos["entry"])
+    row = dict(id=pos["journey_id"], symbol=pos["symbol"], available=pos["quantity"], average=pos["entry"],
+               purchase_reason=pos.get("purchase_reason"),assessment=pos.get("assessment"))
     check = GuardianService.evaluate_mark(Observation(), row, end, mark, stop, target, bar["time"])
     reason = force or check.trigger_reason
     if not reason and (end.strftime("%H:%M") >= "15:15" or str(end.date()) != pos["day"]):

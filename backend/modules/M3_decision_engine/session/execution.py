@@ -4,11 +4,16 @@ from decimal import Decimal as D
 from uuid import uuid4
 from modules.M5_position_monitoring.approvals import validate_sale, sale_terms
 from models import trading_session as repo
+from modules.M3_decision_engine.decision import paper_research
+from modules.M4_execution import paper_fill
+from utils.nse_session import now_ist
 
 
 def position(intent, day):
     return dict(
         journey_id=intent["journey_id"],
+        purchase_reason=intent.get("reason"),
+        assessment=intent.get("assessment"),
         symbol=intent["symbol"],
         day=day,
         entry=intent["fill"],
@@ -98,6 +103,10 @@ def submit(db, state, intent, approved=False):
     side = intent["side"]
     key = intent["journey_id"]
     reason = repo.check_controls(db, state, side)
+    if not reason and side=="BUY" and state["config"]["mode"]=="PAPER":
+        current, reason = paper_research(db,state,intent["symbol"],now_ist())
+        if not reason and current!=intent.get("assessment"):
+            reason = "Research changed since risk evaluation"
     if reason:
         repo.journal(db, state, key, "Risk", reason, decision="BLOCK")
         return
@@ -122,7 +131,9 @@ def submit(db, state, intent, approved=False):
         raise ValueError("Duplicate order")
     intent = dict(intent, id=uuid4().hex[:24], bar=state["bar"], approved=approved)
     if state["config"]["mode"] == "PAPER":
-        book(db, state, intent, D(intent["limit"]))
+        if side=="SELL" and state["position"].get("assessment"):
+            intent = dict(intent,assessment=state["position"]["assessment"])
+        book(db, state, intent, paper_fill.command_fill(intent))
     else:
         state["working"] = intent
         repo.order(db, state, intent, "RESERVED")

@@ -178,3 +178,13 @@ def manual_candidate(db, request):
                            trading_symbol=d.symbol,segment="NSE_EQ",analysis_ticker=d.symbol+".NS"),
            input_delta={})
     return candidate
+
+
+
+def latest_intraday_assessment(db, symbol, since):
+    """Only completed research for this account and trading day."""
+    a = t.analyses.c
+    return db.conn.scalar(db.query(t.analyses,a.result).where(
+        a.status=="COMPLETED",a.request_key.like("brief:%"),a.completed_at>=since,
+        a.result["symbol"].as_string()==symbol,a.result["trading_horizon"].as_string()=="INTRADAY"
+    ).order_by(a.completed_at.desc(),a.id.desc()).limit(1))

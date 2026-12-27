@@ -48,8 +48,14 @@ def write(out, mode, errors, seconds):
         api = json.loads((out / "api.json").read_text())
         successful = sum(any(x == 101 or 200 <= x < 400 for x in v) for v in api.values())
         page += f"{sum(bool(v) for v in api.values())}/{len(api)} observed · {successful} with HTTP success, redirect or socket handshake"
+        timings=json.loads((out/"timings.json").read_text()) if (out/"timings.json").exists() else {}
+        page += "<table><tr><th>Endpoint<th>Observed statuses<th>Coverage<th>HTTP requests<th>Max ms"
         for key, status in sorted(api.items(), key=lambda pair: pair[1]):
-            page += f"<div>{escape(key)} — {status or 'UNTESTED'}</div>"
+            label = "UNTESTED" if not status else "ERROR OBSERVED" if any(x>=500 for x in status) else (
+                "SUCCESS OBSERVED" if any(x==101 or 200<=x<400 for x in status) else "REJECTION ONLY")
+            timing=timings.get(key,{})
+            page += f"<tr><td>{escape(key)}<td>{status}<td>{label}<td>{timing.get('requests','-')}<td>{timing.get('max_ms') or '-'}"
+        page += "</table>"
     else:
         page += "Unavailable"
     page += (

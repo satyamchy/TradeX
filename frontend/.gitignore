@@ -4,3 +4,6 @@ dist/
 .env
 .env.*
 !.env.example
+
+!.env.development
+!.env.production.example

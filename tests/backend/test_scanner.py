@@ -178,6 +178,119 @@ class ScannerTests(TestCase):
         self.assertIn("Disputed event requires confirmation",result["risks"])
         self.assertNotEqual(result["recommendation"],"CONSIDER_LONG")
 
+    def command_session(self,automatic=False):
+        from uuid import uuid4
+        from modules.M2_tradingagents.analysis.market import studies
+        from modules.M3_decision_engine.session import trading,execution
+        bars=studies(candles()[:-1])
+        for module in (trading,execution):
+            self.enterContext(patch.object(module,"now_ist",return_value=NOW))
+        self.enterContext(patch.object(trading,"is_nse_cash_session_open",return_value=True))
+        self.enterContext(patch.object(trading.discovery_service,"load",return_value={"AAA":bars}))
+        self.enterContext(patch.object(trading.analysis_service,"signal",return_value={"side":"BUY","reason":"Fixture entry"}))
+        if automatic:
+            with self.s.store.paper.transaction() as db:
+                wallet=db.wallet("NSE")
+                wallet["requireApproval"]=False
+                db.save_wallet("NSE",wallet)
+        def command(action,**kwargs):
+            response=self.c.post("/api/v1/command",json=dict(action=action,key=str(uuid4()),**kwargs))
+            self.assertEqual(response.status_code,200,response.text)
+            return response.json()
+        command("Start",config=dict(watchlist=["AAA"],execution="Automatic" if automatic else "Manual",
+                                    requireApproval=not automatic,minScore=0))
+        return command
+
+    def test_research_to_manual_fill_guardian_and_journey(self):
+        from modules.M4_execution import paper_fill
+        from models import trading as t
+        scan=self.scan(unusual=True,forward=1)
+        self.assertEqual(scan["rows"][0]["analysis"]["recommendation"],"CONSIDER_LONG")
+        command=self.command_session()
+        def advance():
+            return self.c.post("/api/v1/command/advance").json()
+        state=advance()
+        buy=state["pending"]
+        self.assertLessEqual(buy["quantity"]*float(buy["limit"]),25000)
+        self.assertLessEqual(float(buy["risk"]),500)
+        with patch.object(paper_fill,"command_fill",wraps=paper_fill.command_fill) as fill:
+            pos=command("Approve",approval=buy["approval"],session_id=state["id"])["position"]
+            fill.assert_called_once()
+        self.assertEqual(pos["purchase_reason"],"Fixture entry")
+        self.assertEqual(pos["assessment"]["correlation_id"],scan["scan"]["id"])
+        self.assertTrue(pos["assessment"]["invalidation_conditions"])
+        command("Emergency",session_id=state["id"])
+        sale=advance()["pending"]
+        self.assertEqual(sale["side"],"SELL")
+        final=command("Approve",approval=sale["approval"],session_id=state["id"])
+        self.assertIsNone(final["position"])
+        self.assertGreater(float(final["stats"]["fees"]),0)
+        with self.s.store.paper.transaction() as db:
+            events=t.research_events
+            records=db.conn.execute(db.query(events,events.c.details).where(
+                events.c.position_ref==scan["scan"]["id"])).scalars().all()
+        self.assertTrue({"M1","M2","M3","M4","M5"}<={r.get("module") for r in records})
+
+    def test_new_rejection_blocks_already_pending_entry(self):
+        from modules.M1_stock_selection.scanner.analysis import brief
+        from modules.M2_tradingagents.analysis.assessment import analyze_batch
+        data=self.scan(unusual=True,forward=1)
+        command=self.command_session()
+        pending=self.c.post("/api/v1/command/advance").json()
+        request=brief(data["rows"][0],NOW)
+        request.discovery.technical_indicators["trend"]=-1
+        result=analyze_batch(self.s.store,self.s.market,[request],{},lambda:NOW+timedelta(seconds=1))
+        self.assertEqual(result["AAA"][1]["recommendation"],"REJECT")
+        state=command("Approve",session_id=pending["id"],approval=pending["pending"]["approval"])
+        self.assertIsNone(state["position"])
+        self.assertEqual(state["stats"]["bought"],0)
+        self.assertEqual(state["message"],"M2 REJECT")
+
+    def test_scheduled_automatic_paper_handoff(self):
+        from modules.M1_stock_selection.discovery import start_due_profile
+        self.s.store.profiles("test",Profile(unusual=True,forward=1,scheduleAt="10:15"))
+        start_due_profile(self.s,NOW)
+        self.s.thread.join(15)
+        self.assertEqual(self.s.current["forwarded"],1)
+        self.command_session(automatic=True)
+        state=self.c.post("/api/v1/command/advance").json()
+        self.assertEqual(state["position"]["assessment"]["correlation_id"],self.s.current["id"])
+        self.assertEqual(state["stats"]["bought"],1)
+
+    def test_non_actionable_m2_cannot_buy(self):
+        from modules.M1_stock_selection.scanner.analysis import brief
+        from modules.M2_tradingagents.analysis.assessment import analyze_batch
+        from modules.M4_execution import paper_fill
+        command=self.command_session(automatic=True)
+        data=self.scan(unusual=True)
+        request=brief(data["rows"][0],NOW)
+        with patch.object(paper_fill,"command_fill") as fill:
+            for expected,trend,eps in (("WATCH",1,-1),("REJECT",-1,5)):
+                from uuid import uuid4
+                request.analysis_id=uuid4()
+                request.discovery.technical_indicators["trend"]=trend
+                request.discovery.market_snapshot["eps"]=eps
+                report=analyze_batch(self.s.store,self.s.market,[request],{},lambda:NOW+timedelta(seconds=int(trend<0)))["AAA"][1]
+                self.assertEqual(report["recommendation"],expected)
+                state=self.c.post("/api/v1/command/advance").json()
+                self.assertEqual(state["latest"][0]["decision"],"BLOCK")
+                self.assertEqual(state["latest"][0]["reason"],"M2 "+expected)
+                self.assertIsNone(state["position"])
+                command("Stop",session_id=state["id"])
+                if expected=="WATCH":
+                    command("Start",config=dict(watchlist=["AAA"],execution="Automatic",requireApproval=False,minScore=0))
+            fill.assert_not_called()
+
+    def test_desk_routes_with_mock_credentials(self):
+        with patch("controllers.broker_controller.bootstrap_broker",return_value=dict(client="12345",token="fixture-token")), \
+             patch("controllers.broker_controller.broker_service.connect") as link:
+            self.assertEqual(self.c.post("/api/v1/broker/environment").status_code,200)
+            link.assert_called_once()
+        self.assertEqual(self.c.post("/api/v1/monitor/refresh").status_code,200)
+        result=self.c.post("/api/v1/command/backtest",json={})
+        self.assertEqual(result.status_code,200,result.text)
+        self.assertTrue(result.json()["trades"])
+
     def test_indicators(self):
         r,bars=describe(candles(),5,NOW)
         self.assertEqual(r["timestamp"],NOW.isoformat())
@@ -204,6 +317,14 @@ class ScannerTests(TestCase):
         self.assertIn("Volume",self.c.post("/api/v1/scanner/profiles",json=cfg).json()["profiles"])
         self.assertEqual(self.c.post("/api/v1/scanner/run",json={"weights":{}}).status_code,422)
         self.assertEqual(len(parse_index(b"Company Name,Symbol,Industry\nAlpha,AAA,Tech",1)),1)
+
+    def test_mixed_series_constituents(self):
+        raw=b"Company Name,Industry,Symbol,Series\nA,Tech,AAA,EQ\nB,Other,BBB,RR\nC,Other,CCC,BE"
+        self.assertEqual(list(parse_index(raw,3)),["AAA"])
+        with self.assertRaises(ValueError):
+            parse_index(raw,4)
+        with self.assertRaises(ValueError):
+            parse_index(raw.replace(b"BBB",b"AAA"),3)
 
     def test_volume_and_no_matches(self):
         data=self.scan(momentum=False,unusual=True,limit=2)

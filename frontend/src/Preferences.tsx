@@ -11,7 +11,7 @@ export function Preferences({path}:{path:string}){
  const save=useMutation({mutationFn:(body:Row)=>api(path,body),onSuccess:result=>client.setQueryData([path],result)})
  if(!data)return <section>{error?.message||'Loading…'}</section>
  return <section><h3>{schedule?'Scheduled stock discovery':'Telegram alerts'}</h3>
- <p>{schedule?'Save your universe, ranking filters and auto-forward count in Stock Scanner first. Schedules are inactive. Run scans manually from Stock Scanner.':'Optional outbound summaries only. Approvals always require signing in to TradeX. Leave the token blank to keep the saved credential.'}</p>
+ <p>{schedule?'For a daily scan, open Stock Scanner, set Daily scan IST and save a named profile. Clear the time and save that profile again to stop the daily scan.':'Optional outbound summaries only. Approvals always require signing in to TradeX. Leave the token blank to keep the saved credential.'}</p>
  <form key={JSON.stringify(data)} className="controls" onSubmit={e=>{
     e.preventDefault()
     const form=e.currentTarget
@@ -28,7 +28,7 @@ export function Preferences({path}:{path:string}){
  <><input type="password" name="token" autoComplete="new-password" placeholder={data.configured?'Token saved':'Bot token'}/><input name="chat" defaultValue={data.chat} placeholder="Chat ID"/></>}
  <button disabled={save.isPending}>Save</button></form>
  <p role="status">{save.error?.message||profiles.error?.message||(save.isSuccess?'Saved':'')}</p>
- {schedule&&<><p>Background scans disabled</p>
+ {schedule&&<><p>Interval scheduling on this page is disabled. Daily scanner profiles run separately.</p>
  <h3>Saved scans</h3><Table rows={Object.entries<Row>(profiles.data?.profiles||{}).map(([name,q])=>({name,universe:q.universe,mode:q.mode,minimum:q.minScore,limit:q.limit,forward:q.forward}))}/></>}
  </section>
 }

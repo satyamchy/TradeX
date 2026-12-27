@@ -36,6 +36,12 @@ def save(db, state, *, new=False):
 
 def journal(db, state, key, stage, reason, **fields):
     append(db, key, stage, reason, **fields)
+    source = fields.get("fill") or fields.get("terms") or state.get("position") or {}
+    assessment = source.get("assessment")
+    if assessment:
+        module = {"Monitoring":"M5","Execution":"M4","Exit":"M4"}.get(stage,"M3")
+        db.event("journey",None,assessment["correlation_id"],dict(module=module,action=stage,
+            symbol=source.get("symbol"),journey_id=key,analysis_id=assessment["analysis_id"],reason=reason))
     note(state, stage, reason, key)
 
 

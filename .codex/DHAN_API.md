@@ -3087,3 +3087,6 @@ When updating this file, compare the current export and OpenAPI by method and no
 OpenAPI SHA-256 for this review is `aa787c0a56d9f71a323dc9b2b3d5e235582ed2d4f105164754bd8107342e7970`.
 ## Desk M2 research
 M2 reuses valid scanner evidence and owner-scoped charts. Missing or expired candle inputs use the existing History adapter and M4 broker for Dhan. DEEP_RESEARCH can resolve a Dhan instrument and read its company overview through DhanBroker.cash_company. The existing EPS helper shares this read. Industry or sector membership alone cannot verify event exposure. No order calls or credential changes.
+
+## Deployment regression
+The paper command desk passes confirmed simulated limits through M4 command_fill. Its worker guard uses PostgreSQL session locking. No live gateway or credential permissions changed. Nifty membership is validated before excluding non-EQ series. A real read-only funds request was denied, so no broker readiness is implied. See [deployment checks](../docs/deployment.md).

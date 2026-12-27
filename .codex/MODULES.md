@@ -41,3 +41,5 @@ The authenticated desk shares one scanner store per user. The scanner reads save
 StockAnalysisResult records REJECT, WATCH or CONSIDER_LONG. Suggested levels use the observed close, one ATR below and two ATR above for a qualifying long setup. Confidence is null without a calibrated estimate. Saved results preserve the original research correlation. When another scan reuses the assessment, M6 links that scan to the existing analysis ID.
 
 M3_decision_engine/decision.py load_assessment reads a completed result for the supplied authenticated paper ledger. Check expiry again before considering account risk. Loading an assessment creates no order or trade intent.
+
+M3 session/trading.py and session/execution.py call decision.paper_research for applicable NSE paper entries. M4 command_fill confirms the simulated limit. M5 receives the original rationale and invalidation conditions in the position. Command journey and assessment events link via the assessment correlation ID in the activity ledger.

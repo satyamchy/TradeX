@@ -1,4 +1,4 @@
-"""Single-host worker guard. The OS releases this lock on process exit."""
+"""Single desk worker per PostgreSQL database or SQLite file."""
 from contextlib import contextmanager
 from pathlib import Path
 import os
@@ -11,8 +11,12 @@ class LedgerBusy(RuntimeError):
 @contextmanager
 def single_worker(engine):
     if getattr(engine,"dialect",None) and engine.dialect.name == "postgresql":
-        from config.settings import ROOT
-        path = ROOT / "data" / "desk"
+        from models.ledger import desk_worker_lock
+        with desk_worker_lock(engine) as acquired:
+            if not acquired:
+                raise LedgerBusy("Another TradeX worker owns this database")
+            yield
+        return
     else:
         path = engine.url.database if hasattr(engine,"url") else engine
     lockfile = Path(str(path)+".lock")

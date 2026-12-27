@@ -29,3 +29,12 @@ def apply_guardian_fill(db, row, quantity, limit, terms):
             wallet_repository.record(db,pos["journey_id"],event,s["position"])
         db.event("paper",name,pos["trace"],event)
     return terms
+
+
+
+def command_fill(intent):
+    """Confirm the command desk's already slippage-adjusted simulated limit."""
+    amount = D(intent["limit"])
+    if not amount.is_finite() or amount<=0 or intent["quantity"]<1:
+        raise ValueError("Invalid paper fill")
+    return amount

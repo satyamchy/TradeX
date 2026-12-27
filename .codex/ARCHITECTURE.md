@@ -17,3 +17,5 @@ See the [module entry points](MODULES.md#debugging-entry-points). All modules ma
 M1 routes and controllers use m1_ prefixes. Desk discovery schemas live in schemas/m1_discovery_schema.py.
 
 Dedicated analysis and decision HTTP files and schemas use m2_ and m3_ prefixes. Shared desk routers remain aggregators. Desk assessment uses direct service calls and preserves the separate TradingAgents preview.
+
+Deploy one main:app process with requirements-api.txt. The optional pipeline session middleware is imported only when selected. [Production configuration](../docs/deployment.md).

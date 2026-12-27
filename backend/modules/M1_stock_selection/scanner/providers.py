@@ -17,12 +17,16 @@ ARCHIVES = ("https://www.niftyindices.com/IndexConstituent/",
 
 def parse_index(raw, n):
     result = {}
+    members = set()
     for line in csv.DictReader(StringIO(raw.decode("utf-8-sig"))):
         symbol = line["Symbol"].strip()
+        if not symbol or symbol in members:
+            raise ValueError("Invalid or duplicate index symbol")
+        members.add(symbol)
         if line.get("Series","EQ").strip() == "EQ":
             result[symbol] = dict(symbol=symbol,company=line["Company Name"].strip(),
                                   sector=line["Industry"].strip() or None)
-    if len(result) != n:
+    if len(members) != n or not result:
         raise ValueError("Incomplete index")
     return result
 

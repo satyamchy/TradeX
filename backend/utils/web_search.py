@@ -10,7 +10,7 @@ TRUSTED = ("pib.gov.in", "rbi.org.in", "nseindia.com", "bseindia.com", "reuters.
 
 
 @lru_cache(maxsize=12)
-def news_search(query, time_bucket):
+def news_search(query, _time_bucket):
     """Fixed endpoint only. Never follow links supplied by an article."""
     response = httpx.get("https://news.google.com/rss/search",
                          params=dict(q=query, hl="en-IN", gl="IN", ceid="IN:en"), timeout=5)

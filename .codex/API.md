@@ -16,3 +16,5 @@ routes/__init__.py registers desk and pipeline independently. route_trading incl
 Existing scanner endpoints accept optional news, sector, allocation, priorities and scheduleAt fields. Ranked rows include discovery evidence. Only saved profiles activate schedules.
 
 POST /api/v1/m2/analysis accepts symbol plus optional analysis_mode, horizon, provider and minutes on an authenticated desk with X-TradeX local. Returns StockAnalysisResult. POST /api/v1/scanner/forward-to-analysis retains id and symbols and accepts an optional analysis_mode override. Legacy STRATEGY_ONLY settings use TECHNICAL.
+
+GET /scanner is an anonymous redirect suitable for deployment liveness. GET /api/v1/health requires a signed session. The dashboard derives the WebSocket origin from the same configured API host.

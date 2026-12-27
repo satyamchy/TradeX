@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 export type Row = Record<string, any>
-const origin = import.meta.env.VITE_API_ORIGIN || ''
+const origin = (import.meta.env.VITE_API_ORIGIN || '').trim().replace(/\/+$/, '')
 export const socketUrl = (origin || location.origin).replace(/^http/, 'ws') + '/api/v1/events'
 
 const reads=new Map<string,Promise<Row>>()

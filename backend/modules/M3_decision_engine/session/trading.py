@@ -10,6 +10,7 @@ from modules.M1_stock_selection import factors as discovery_service
 from modules.M3_decision_engine.session import evaluation as analysis_service, live as live_service
 from models import trading_session as repo
 from modules.M3_decision_engine.session.execution import submit
+from modules.M3_decision_engine.decision import paper_research
 from models.journey import record_decision, history
 from modules.M5_position_monitoring.session_monitor import monitor
 
@@ -155,7 +156,13 @@ def discover(db, state, universe):
     results = []
     for symbol, bars in universe.items():
         try:
-            result = analysis_service.evaluate(symbol, bars, cfg, state["daily"], breadth, cash, multiplier)
+            research, block = paper_research(db,state,symbol,now_ist())
+            if block:
+                result = dict(decision="BLOCK",reason=block,score=0,points={},response={},terms=None)
+            else:
+                result = analysis_service.evaluate(symbol, bars, cfg, state["daily"], breadth, cash, multiplier)
+            if research:
+                result["response"]["assessment"] = research
         except (KeyError, ValueError, ArithmeticError):
             result = dict(
                 decision="BLOCK",
@@ -175,6 +182,10 @@ def discover(db, state, universe):
             r.update(decision="BLOCK", reason="Higher ranked opportunity selected")
         decision = r["decision"]
         key = record_decision(db, state, r)
+        assessment = r["response"].get("assessment")
+        if assessment:
+            db.event("decision",None,assessment["correlation_id"],dict(module="M3",symbol=symbol,
+                action=decision,reason=r["reason"],journey_id=key,analysis_id=assessment["analysis_id"]))
         stats["discovered"] += 1
         stats["blocked"] += int(decision == "BLOCK")
         stats["waiting"] += int(decision == "WAIT")
@@ -183,6 +194,8 @@ def discover(db, state, universe):
         )
         if decision == "BUY":
             candidate = dict(r["terms"], journey_id=key, symbol=symbol, side="BUY", reason=r["reason"])
+            if assessment:
+                candidate["assessment"] = assessment
     repo.note(state, "Analysis", f"Scored {len(results)} symbols")
     if candidate:
         propose(db, state, candidate)

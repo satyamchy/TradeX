@@ -9,3 +9,5 @@ Stock lifecycle: candidate batch → candidate → analysis → stock journey st
 config/database.py owns the engine and session factories and legacy SQLite connections. Keep desk and pipeline metadata separate to preserve existing tables. config/pipeline_database.py registers pipeline models. Keep transaction ownership at the existing workflow boundary. Roll back failures, close sessions and keep account filters on reads and writes. The legacy SQLite account and activity stores remain for existing data.
 
 Desk M2 reuses stock_analyses and its user-scoped request key. A brief fingerprint covers evidence, freshness and configuration. In-flight claims are marked interrupted on a single-worker restart. Scanner metrics link to an assessment by analysisKey. Manual candidates may have no scan result.
+
+PostgreSQL uses session advisory lock 745820917 for the desk worker and transaction lock 745820916 for migration. Use direct PostgreSQL or a session pooler. SQLite retains its file lock. No new tables. See [backup and recovery](../docs/deployment.md).

@@ -7,7 +7,6 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from config import middleware
@@ -54,6 +53,7 @@ def create_app(
         if dist.exists():
             application.mount("/", StaticFiles(directory=dist, html=True))
     elif profile == "pipeline":
+        from starlette.middleware.sessions import SessionMiddleware
         application.add_middleware(SessionMiddleware, secret_key=settings.session_secret,
                                    session_cookie="tradex_session", same_site="lax",
                                    https_only=settings.app_env.strip().lower() == "production")

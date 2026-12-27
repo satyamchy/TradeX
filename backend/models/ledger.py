@@ -176,3 +176,20 @@ class Transaction:
             self.conn.execute(t.logs.delete().where(t.logs.c.user_id==self.uid,
                               t.logs.c.created_at < now-timedelta(days=days)))
             self.pending["pruned"] = now.date()
+
+
+
+@contextmanager
+def desk_worker_lock(engine):
+    """Requires a direct PostgreSQL connection or session-mode pooler."""
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        acquired = conn.exec_driver_sql("SELECT pg_try_advisory_lock(745820917)").scalar_one()
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                try:
+                    conn.exec_driver_sql("SELECT pg_advisory_unlock(745820917)")
+                except Exception:
+                    conn.invalidate()
+                    raise

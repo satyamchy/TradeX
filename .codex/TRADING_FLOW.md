@@ -16,3 +16,5 @@ Trace a desk command from routes/m3_command_routes.py through controllers/m3_com
 Saved scanner profiles with scheduleAt explicitly opt into weekday NSE session scans in IST. Direct requests without a validated signal use local M2 validation. Discovery never places orders.
 
 M1 forwards a server-built M2AnalysisRequest. TECHNICAL is independent of AI settings. AI_ASSISTED and DEEP_RESEARCH use optional symbol-keyed reviews in groups of five. Reject stale, incomplete or unsuitable setups. WATCH and CONSIDER_LONG are advisory. M3 retains all sizing, funds checks and authorization. No scan or research request starts trading.
+
+A running NSE paper Command Center session consults the latest completed same-day intraday assessment for each configured symbol. REJECT, WATCH and incompatible or expired assessment evidence block a linked entry. CONSIDER_LONG must still pass the existing strategy, sizing, safety controls and approval policy. Recheck the assessment before simulated submission. Independent strategy sessions without a matching assessment retain their previous behavior. DEMO and live paths remain separate. Discovery never starts a session.

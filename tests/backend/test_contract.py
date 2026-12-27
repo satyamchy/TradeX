@@ -40,6 +40,26 @@ def test_boundary(client, method, path, monkeypatch):
         assert r.status_code == 401 and r.json()["detail"] == "Sign in required"
 
 
+def test_mutation_boundaries_and_required_inputs(client):
+    for path, operations in schema["paths"].items():
+        url = re.sub("{[^}]+}", "unknown", path)
+        for method, operation in operations.items():
+            if method == "post":
+                for headers in ({"origin":"https://untrusted.example.org"},{"x-tradex":"invalid"}):
+                    assert client.post(url,headers=headers).status_code==403, path
+                if operation.get("requestBody",{}).get("required"):
+                    assert client.post(url).status_code==422, path
+                    broken=client.post(url,content=b"{",headers={"content-type":"application/json"})
+                    assert broken.status_code==422, path
+            for param in operation.get("parameters",[]):
+                if method!="get" or param["in"]!="query":
+                    continue
+                if param.get("required"):
+                    assert client.get(url).status_code==422, path
+                if param["schema"].get("type")=="integer":
+                    assert client.get(url,params={param["name"]:"invalid"}).status_code==422, path
+
+
 def test_expired(client, monkeypatch):
     key = os.environ["JWT_SECRET"]
     claims = jwt.decode(client.cookies[cookie()], key, algorithms=["HS256"])
