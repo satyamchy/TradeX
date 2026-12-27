@@ -13,7 +13,7 @@ from modules.M2_tradingagents.analysis.providers import (
     TradingAgentsProvider,
     normalize_direction,
 )
-from schemas.analysis_run_schema import (
+from schemas.m2_analysis_run_schema import (
     AnalysisProfile,
     AnalysisProviderRequest,
     PortfolioSnapshotReference,

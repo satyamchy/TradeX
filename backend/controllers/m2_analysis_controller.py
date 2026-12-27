@@ -3,7 +3,7 @@ from collections.abc import Callable
 from fastapi import HTTPException, Request
 
 from config.analysis_profiles import PROFILES
-from schemas.analysis_schema import AnalysisRequest, BatchAnalysisRequest
+from schemas.m2_analysis_schema import AnalysisRequest, BatchAnalysisRequest
 from modules.M2_tradingagents.service import TradingAgentsService
 
 
@@ -40,3 +40,17 @@ class AnalysisController:
         return [{"name": p.name, "analysts": list(p.analysts), "debate_rounds": p.debate_rounds,
                  "risk_rounds": p.risk_rounds, "max_tool_rounds": p.max_tool_rounds,
                  "description": p.description} for p in PROFILES.values()]
+
+
+from schemas.m2_analysis_schema import ManualAnalysis
+from modules.M2_tradingagents.analysis.assessment import analyze_manual
+
+
+def manual_analysis(request: Request, body: ManualAnalysis):
+    if request.headers.get("x-tradex")!="local":
+        raise HTTPException(403,"Use the local dashboard")
+    desk = request.state.desk
+    try:
+        return analyze_manual(desk.scanner.store,desk.market,body)
+    except ValueError:
+        raise HTTPException(422,"Unable to complete research") from None

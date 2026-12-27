@@ -1,5 +1,5 @@
 from fastapi import APIRouter, status
-from controllers.pipeline_paper_trading_controller import start_workflow, get_workflow, advance_workflow, list_decisions, list_orders, reconcile_order, list_positions, reassess_position
+from controllers.m3_pipeline_paper_trading_controller import start_workflow, get_workflow, advance_workflow, list_decisions, list_orders, reconcile_order, list_positions, reassess_position
 from schemas.common_schema import DecisionResult, ExecutionResult
 from schemas.workflow_schema import PaperPositionView, PaperReassessmentView, PaperWorkflowView
 

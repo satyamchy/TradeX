@@ -154,13 +154,19 @@ class DhanBroker:
                 continue
         return spreads
 
-    def cash_eps(self, security_id, refresh=False):
-        from math import isfinite
+    def cash_company(self, security_id, refresh=False):
         packet = self.api.read("fetchFundamentalData", body=dict(securityId=str(security_id),
             exchangeSegment="NSE_EQ",instrument="EQUITY",metrics=["CO"]),refresh=refresh)
         if str(packet.get("securityId"))!=str(security_id):
             return None
-        value = float(packet["data"]["CO"]["EPS"])
+        return packet["data"]["CO"]
+
+    def cash_eps(self, security_id, refresh=False):
+        from math import isfinite
+        company = self.cash_company(security_id,refresh)
+        if not company:
+            return None
+        value = float(company["EPS"])
         return value if isfinite(value) else None
 
     def quotes(self, symbols):

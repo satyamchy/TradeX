@@ -3,7 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 from pydantic import Field
 from schemas.common_schema import Contract, AnalysisResult, DecisionResult, ExecutionResult, PositionEvaluation
-from schemas.job_schema import AnalysisJobView
+from schemas.m2_job_schema import AnalysisJobView
 from schemas.portfolio_schema import PositionExitOutcome
 
 

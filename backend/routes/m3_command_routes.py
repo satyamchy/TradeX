@@ -2,7 +2,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 from fastapi.routing import APIRoute
 from fastapi.exceptions import RequestValidationError
-from controllers import command_controller
+from controllers import m3_command_controller
 
 
 class CommandRoute(APIRoute):
@@ -26,8 +26,8 @@ class CommandRoute(APIRoute):
 
 
 router = APIRouter(prefix="/api/v1", route_class=CommandRoute)
-router.post("/command/advance")(command_controller.advance)
-router.post("/command")(command_controller.command)
-router.post("/command/backtest")(command_controller.backtest)
-router.get("/journeys")(command_controller.history)
-router.get("/command/sessions")(command_controller.sessions)
+router.post("/command/advance")(m3_command_controller.advance)
+router.post("/command")(m3_command_controller.command)
+router.post("/command/backtest")(m3_command_controller.backtest)
+router.get("/journeys")(m3_command_controller.history)
+router.get("/command/sessions")(m3_command_controller.sessions)

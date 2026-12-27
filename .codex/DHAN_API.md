@@ -3085,3 +3085,5 @@ call("getGlobalStockFundLimit")
 When updating this file, compare the current export and OpenAPI by method and normalized URL, then check required fields, types, success responses, the feature matrix and sandbox list. Reconcile differences explicitly. Recheck each implementation label against the active entry point, pinned dependencies and offline tests. Update this file in the same change. Keep one catalog.
 
 OpenAPI SHA-256 for this review is `aa787c0a56d9f71a323dc9b2b3d5e235582ed2d4f105164754bd8107342e7970`.
+## Desk M2 research
+M2 reuses valid scanner evidence and owner-scoped charts. Missing or expired candle inputs use the existing History adapter and M4 broker for Dhan. DEEP_RESEARCH can resolve a Dhan instrument and read its company overview through DhanBroker.cash_company. The existing EPS helper shares this read. Industry or sector membership alone cannot verify event exposure. No order calls or credential changes.

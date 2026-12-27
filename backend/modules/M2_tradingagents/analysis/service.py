@@ -24,7 +24,7 @@ from modules.M2_tradingagents.analysis.providers import (
     normalize_direction,
 )
 from models.analysis_queries import SqlAlchemyAnalysisRunRepository
-from schemas.analysis_run_schema import (
+from schemas.m2_analysis_run_schema import (
     AnalysisFilters,
     AnalysisProfile,
     AnalysisProviderOutput,

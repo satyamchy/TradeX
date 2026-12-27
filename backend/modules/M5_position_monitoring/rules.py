@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from schemas.common_schema import ApprovedOrderIntent
-from schemas.decision_schema import StrategyPolicy
+from schemas.m3_decision_schema import StrategyPolicy
 from schemas.portfolio_schema import MonitorRules
 from utils.nse_session import IST, SQUARE_OFF
 

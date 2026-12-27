@@ -27,3 +27,17 @@ Paths are relative to the module directory in the table above.
 The analysis and guardian packages export the named functions directly. M3 and M4 handoff classes supply the injected services used by the pipeline. The desk keeps its own gated command path. Keep specialized M4 reads and M6 transactional desk records in their existing services.
 
 M1 ranks market and event evidence and estimates paper affordability. M2 validates saved evidence. M3 alone owns risk and authorization.
+
+Desk research entry points are M2_tradingagents/analysis/assessment.py analyze_batch and analyze_manual. M1 scanner/analysis.py builds a typed brief. StockAnalysisResult is the advisory M3 input. See [Dhan integration](DHAN_API.md).
+
+## Desk research handoff
+
+The authenticated desk shares one scanner store per user. The scanner reads saved symbols, constructs M2AnalysisRequest values and calls analyze_batch directly. A saved profile with scheduleAt and forward greater than zero runs the same path. The manual endpoint calls analyze_manual without a discovery run. Both functions live in modules/M2_tradingagents/analysis/assessment.py. The separate preview analyze_stock interface still uses TradingAgents.
+
+- TECHNICAL checks complete, current studies and ignores AI settings. STRATEGY_ONLY and unvalidated DIRECT_STRATEGY profiles resolve to TECHNICAL.
+- AI_ASSISTED requests per-symbol JSON findings from the configured research provider. The service maps by symbol, ignores duplicates and unknown symbols, and retains only supplied source URLs. Missing findings limit an otherwise positive setup to WATCH.
+- DEEP_RESEARCH also checks missing company context and seeks further company news. Headline matches indicate possible exposure. Multiple publishers may repeat the same announcement. Industry consistency does not establish revenue exposure.
+
+StockAnalysisResult records REJECT, WATCH or CONSIDER_LONG. Suggested levels use the observed close, one ATR below and two ATR above for a qualifying long setup. Confidence is null without a calibrated estimate. Saved results preserve the original research correlation. When another scan reuses the assessment, M6 links that scan to the existing analysis ID.
+
+M3_decision_engine/decision.py load_assessment reads a completed result for the supplied authenticated paper ledger. Check expiry again before considering account risk. Loading an assessment creates no order or trade intent.

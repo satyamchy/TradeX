@@ -9,8 +9,8 @@ from routes.route_pipeline_auth import router as auth_router
 from routes.route_pipeline_events import router as events_router
 from routes.m1_pipeline_screener_routes import router as screener_router
 from routes.route_pipeline_users import router as users_router
-from routes.route_pipeline_analysis_jobs import router as analysis_jobs_router
-from routes.route_pipeline_paper_trading import router as paper_trading_router
+from routes.m2_pipeline_analysis_jobs_routes import router as analysis_jobs_router
+from routes.m3_pipeline_paper_trading_routes import router as paper_trading_router
 from routes.m1_pipeline_stock_selection_routes import router as stock_selection_router
 
 router = APIRouter()

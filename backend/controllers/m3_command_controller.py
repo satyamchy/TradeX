@@ -1,7 +1,7 @@
 from fastapi import Request, Query
 from modules.M3_decision_engine.session import trading as session_service
 from modules.M2_tradingagents.analysis import backtest as backtest_service
-from schemas.command_schema import Command, Setup
+from schemas.m3_command_schema import Command, Setup
 
 
 def command(body: Command, request: Request):

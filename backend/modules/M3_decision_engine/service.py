@@ -13,7 +13,7 @@ from uuid import UUID, uuid5
 from modules.M6_activity.activity import log_activity
 from modules.M6_activity.tracking import observed
 from models.decision_queries import DecisionRepository
-from schemas.decision_schema import (
+from schemas.m3_decision_schema import (
     AccountRiskSnapshot,
     DecisionEvaluationContext,
     DecisionResult,

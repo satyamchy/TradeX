@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import get_service
 from config.analysis_profiles import PROFILES
-from schemas.analysis_schema import BatchAnalysisRequest, StockInput
+from schemas.m2_analysis_schema import BatchAnalysisRequest, StockInput
 
 
 def _load_candidates(path: str) -> list[StockInput]:

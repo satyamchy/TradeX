@@ -1,7 +1,7 @@
 import subprocess
 import sys
 
-from schemas.analysis_run_schema import AnalysisDirection, AnalysisStatus
+from schemas.m2_analysis_run_schema import AnalysisDirection, AnalysisStatus
 from modules.M2_tradingagents.analysis.service import AIAnalysisService
 
 

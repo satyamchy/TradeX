@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 
-from schemas.analysis_run_schema import AnalysisProfile
+from schemas.m2_analysis_run_schema import AnalysisProfile
 from config.settings import Settings, settings
 from schemas.common_schema import AnalysisHorizon
 

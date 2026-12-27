@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status
-from controllers.pipeline_analysis_jobs_controller import submit_analysis_job, get_analysis_job, get_analysis_result
-from schemas.job_schema import AnalysisJobView
+from controllers.m2_pipeline_analysis_jobs_controller import submit_analysis_job, get_analysis_job, get_analysis_result
+from schemas.m2_job_schema import AnalysisJobView
 from schemas.common_schema import AnalysisJobReceipt, AnalysisResult
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])

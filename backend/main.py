@@ -62,7 +62,7 @@ def create_app(
         application.middleware("http")(middleware.request_context)
         register_pipeline(application, settings.api_version_prefix)
     else:
-        from routes.route_m2 import create_router
+        from routes.m2_analysis_routes import create_router
         application.include_router(create_router())
     return application
 
@@ -71,7 +71,7 @@ def preserve_command_names(app):
     """Keep generated client references stable after moving three Command schemas."""
     generate = app.openapi
     aliases = {
-        "schemas__command_schema__Command": "app__command__schemas__Command",
+        "schemas__m3_command_schema__Command": "app__command__schemas__Command",
         "schemas__guardian_schema__Command": "modules__M5_position_monitoring__agents__position_guardian__schemas__Command",
         "schemas__trading_schema__Command": "routes__route_paper__Command",
     }

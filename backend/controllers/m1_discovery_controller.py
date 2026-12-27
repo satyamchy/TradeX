@@ -52,7 +52,7 @@ def save(body:Saved,s=Depends(desk)):
 # Stock Scanner results send shortlisted stocks for technical analysis.
 def forward(body:Forward,s=Depends(desk)):
     try:
-        return s.forward(body.id,body.symbols)
+        return s.forward(body.id,body.symbols,mode=body.analysis_mode)
     except (KeyError,ValueError) as exc:
         raise HTTPException(422,str(exc)) from None
 

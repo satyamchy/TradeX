@@ -31,8 +31,8 @@ from schemas.common_schema import (
     ExecutionResult,
     ProviderName,
 )
-from schemas.decision_schema import StrategyPolicy
-from schemas.job_schema import AnalysisJobView
+from schemas.m3_decision_schema import StrategyPolicy
+from schemas.m2_job_schema import AnalysisJobView
 from schemas.portfolio_schema import PositionExitOutcome
 from schemas.seed_schema import ManualStockSeed
 from schemas.workflow_schema import (

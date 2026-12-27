@@ -162,9 +162,9 @@ def discovery_result(r,q):
         symbol=r["symbol"],exchange=r["exchange"],security_id=str(r["securityId"]) if r.get("securityId") else None,
         trading_horizon=q.horizon,discovery_methods=methods,matched_strategies=r["scanners"],
         selection_score=r["score"],priority=r["priority"],score_breakdown=r["breakdown"],selection_reason=r["reason"],
-        market_snapshot=subset("provider price change volume relativeVolume turnover gap minutes spreadPct eps"),
-        technical_indicators=subset("ema9 ema21 ema50 ema200 sma50 dailySma5 dailySma10 vwap rsi macd support resistance atr breakout orb retest"),
+        market_snapshot=subset("company comparableDays averageVolume dayOpen dayHigh dayLow provider price change volume relativeVolume turnover gap minutes spreadPct eps"),
+        technical_indicators=subset("trend supertrend previousHigh previousLow previousOpen previousClose rangeHigh rangeLow upper lower shortSma longSma ema9 ema21 ema50 ema200 sma50 dailySma5 dailySma10 vwap rsi macd support resistance atr breakout orb retest"),
         sector_context=subset("sector sectorChange nifty relativeStrength"),news_evidence=r.get("news",[]),
         affordability_status=r["affordability"],data_timestamp=r["timestamp"],expiry=expiry.isoformat(),
-        recommended_analysis_mode="AI_ASSISTED" if q.analysisMode=="AI_ASSISTED" else "STRATEGY_ONLY",
+        recommended_analysis_mode=q.analysisMode if q.analysisMode in ("AI_ASSISTED","DEEP_RESEARCH") else "TECHNICAL",
         warnings=warnings).model_dump()

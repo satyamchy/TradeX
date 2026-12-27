@@ -15,3 +15,5 @@ The trading controller coordinates M4 book refresh, M5 Guardian synchronization 
 See the [module entry points](MODULES.md#debugging-entry-points). All modules may use models for persistence and M6 for reporting. M6 must remain independent of M1 through M5. Keep Dhan access in M4 and call services directly from scheduled work. tests/backend/test_architecture.py checks the entry functions, misplaced schema and route files, declaration ownership and dependencies with positive and negative examples.
 
 M1 routes and controllers use m1_ prefixes. Desk discovery schemas live in schemas/m1_discovery_schema.py.
+
+Dedicated analysis and decision HTTP files and schemas use m2_ and m3_ prefixes. Shared desk routers remain aggregators. Desk assessment uses direct service calls and preserves the separate TradingAgents preview.

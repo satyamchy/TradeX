@@ -21,7 +21,7 @@ if _VENDOR not in sys.path:
     sys.path.insert(0, _VENDOR)
 
 from config.analysis_profiles import PROFILES, Profile, get_profile  # noqa: E402
-from schemas.analysis_schema import (  # noqa: E402
+from schemas.m2_analysis_schema import (  # noqa: E402
     AnalysisRequest,
     AnalysisResponse,
     BatchAnalysisRequest,

@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from models.decision import DecisionRecord, OrderIntentRecord
-from schemas.decision_schema import DecisionResult
+from schemas.m3_decision_schema import DecisionResult
 from schemas.common_schema import ApprovedOrderIntent
 
 

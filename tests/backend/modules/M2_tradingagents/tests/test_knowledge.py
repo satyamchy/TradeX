@@ -6,7 +6,7 @@ import pytest
 from modules.M2_tradingagents.knowledge import (
     AGENT_ID, FileKnowledgeProvider, KnowledgeDoc, KnowledgeError, render_block,
 )
-from schemas.analysis_schema import AnalysisRequest
+from schemas.m2_analysis_schema import AnalysisRequest
 from modules.M2_tradingagents.service import TradingAgentsService
 from config.analysis_settings import M2Settings
 

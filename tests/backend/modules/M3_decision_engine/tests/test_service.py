@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import func, select
 
 from models.decision import DecisionRecord, OrderIntentRecord
-from schemas.decision_schema import (
+from schemas.m3_decision_schema import (
     ConfirmedPosition,
     EvaluateTradeRequest,
     ExitEvaluationRequest,

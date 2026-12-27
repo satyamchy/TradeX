@@ -1,7 +1,7 @@
 import pytest
 
 from modules.M2_tradingagents.analysis.profiles import AnalysisProfileRegistry, UnknownAnalysisProfile
-from schemas.analysis_run_schema import AnalysisProfile
+from schemas.m2_analysis_run_schema import AnalysisProfile
 from schemas.common_schema import AnalysisHorizon
 
 

@@ -222,3 +222,84 @@ def failed_stub_fields(symbol: str, exchange: str) -> dict:
     """Best-effort identity for a request that was rejected before it could be validated."""
     cleaned = (symbol or "").strip().upper() or "UNKNOWN"
     return {"symbol": cleaned, "base_symbol": base_symbol(cleaned), "exchange": exchange_of(cleaned, exchange)}
+
+
+# Desk evidence contracts are independent of the optional TradingAgents preview.
+from uuid import UUID, uuid4
+from pydantic import AwareDatetime
+from schemas.m1_discovery_schema import StockDiscoveryResult, Symbol
+
+AnalysisMode = Literal["TECHNICAL", "AI_ASSISTED", "DEEP_RESEARCH"]
+
+
+class ManualAnalysis(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: Symbol
+    analysis_mode: AnalysisMode = "TECHNICAL"
+    horizon: Literal["INTRADAY","SWING","SHORT_TERM"] = "INTRADAY"
+    provider: Literal["AUTO","DHAN","YAHOO_FINANCE"] = "AUTO"
+    minutes: Literal[5,15] = 5
+
+
+class M2AnalysisRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    analysis_id: UUID = Field(default_factory=uuid4)
+    correlation_id: str
+    discovery: StockDiscoveryResult
+    analysis_mode: AnalysisMode = "TECHNICAL"
+    reuse_market_data: bool = True
+    reuse_indicators: bool = True
+    reuse_news: bool = True
+    candle_cache_reference: str | None = None
+    requested_at: AwareDatetime = Field(default_factory=lambda: datetime.now(IST))
+
+    @model_validator(mode="after")
+    def validate_identity(self):
+        d = self.discovery
+        if self.correlation_id != d.correlation_id or d.exchange != "NSE":
+            raise ValueError("Mismatched discovery scope")
+        if self.candle_cache_reference and self.candle_cache_reference != f"{d.scan_id}:{d.symbol}":
+            raise ValueError("Mismatched candle reference")
+        for stamp in (d.data_timestamp,d.expiry):
+            if datetime.fromisoformat(stamp).tzinfo is None:
+                raise ValueError("Timezone required")
+        return self
+
+
+class StockFinding(BaseModel):
+    symbol: Symbol
+    summary: str = Field(min_length=1,max_length=3000)
+    exposure: str = ""
+    contradictions: list[str] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+
+
+class StockAnalysisResult(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+    analysis_id: UUID
+    correlation_id: str
+    discovery_id: str
+    symbol: Symbol
+    exchange: str
+    security_id: str | None
+    trading_horizon: str
+    analysis_mode: AnalysisMode
+    recommendation: Literal["REJECT","WATCH","CONSIDER_LONG"]
+    reasoning: list[str]
+    strategy: str | None
+    suggested_entry: float | None = None
+    target: float | None = None
+    stop_loss: float | None = None
+    invalidation_conditions: list[str]
+    risks: list[str]
+    evidence: StockDiscoveryResult
+    candle_cache_reference: str | None = None
+    data_freshness: Literal["CURRENT","PRIOR_CLOSE","STALE","INCOMPLETE"]
+    data_timestamp: AwareDatetime
+    expiry: AwareDatetime
+    confidence: float | None = Field(None,ge=0,le=1)
+    finding: StockFinding | None = None
+    direction: str
+    reports: dict[str,str]
+    provider: str = "LOCAL_TECHNICAL"

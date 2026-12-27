@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from schemas.analysis_schema import (
+from schemas.m2_analysis_schema import (
     AnalysisRequest,
     AnalysisResponse,
     BatchAnalysisRequest,

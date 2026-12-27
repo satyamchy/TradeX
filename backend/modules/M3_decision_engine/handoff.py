@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from schemas.decision_schema import DecisionResult
+from schemas.m3_decision_schema import DecisionResult
 
 from .decision import (
     AnalysisResultService,

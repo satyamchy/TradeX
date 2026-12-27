@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import pytest
 from pydantic import ValidationError
 
-from schemas.analysis_schema import (
+from schemas.m2_analysis_schema import (
     AnalysisRequest, BatchAnalysisRequest, StockInput, ist_today,
 )
 

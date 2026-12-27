@@ -12,7 +12,7 @@ from modules.M2_tradingagents.analysis.providers import (
     TransientProviderFailure,
 )
 from models.analysis_queries import AnalysisRunRecord
-from schemas.analysis_run_schema import (
+from schemas.m2_analysis_run_schema import (
     AnalysisProviderOutput,
     PortfolioSnapshotReference,
     PortfolioPosition,
@@ -113,7 +113,7 @@ def test_analysis_request_persists_profile_result_and_is_owner_scoped(analysis_c
 
 
 def filters_for(candidate_id):
-    from schemas.analysis_run_schema import AnalysisFilters
+    from schemas.m2_analysis_run_schema import AnalysisFilters
 
     return AnalysisFilters(candidate_id=candidate_id)
 

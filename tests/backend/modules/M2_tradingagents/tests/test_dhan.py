@@ -10,7 +10,7 @@ from modules.M2_tradingagents import dhan_data
 from modules.M2_tradingagents.dhan_data import (
     DhanHistoricalClient, DhanNoData, DhanNotConfigured, DhanPlan, DhanUnavailable,
 )
-from schemas.analysis_schema import AnalysisRequest, BatchAnalysisRequest
+from schemas.m2_analysis_schema import AnalysisRequest, BatchAnalysisRequest
 from modules.M2_tradingagents.service import TradingAgentsService
 
 from .conftest import FakeGraph

@@ -12,7 +12,7 @@ from modules.M6_activity.activity import operation
 from modules.M6_activity.events import scope
 from models.analysis_job import AnalysisJobRecord
 from models.analysis_job_queries import SqlAlchemyAnalysisJobRepository
-from schemas.job_schema import AnalysisJobView
+from schemas.m2_job_schema import AnalysisJobView
 from schemas.common_schema import AnalysisStatus
 
 

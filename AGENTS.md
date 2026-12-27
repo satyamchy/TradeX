@@ -19,3 +19,4 @@ Read the relevant .codex architecture documents before architectural changes. Fo
 - Run the relevant regression and architecture tests after changes. Run backend/.venv/Scripts/python.exe tests/regression.py backend from the repository root for the backend suite.
 
 M1 route and controller filenames must start with m1_. Keep desk discovery Pydantic contracts in backend/schemas/m1_discovery_schema.py.
+Use m2_ and m3_ prefixes for dedicated analysis and decision routes, controllers and schemas. Keep desk research contracts in backend/schemas/m2_analysis_schema.py. M2 returns advisory evidence only. M3 owns sizing and authorization.

@@ -4,7 +4,7 @@ import pytest
 from test_auth import fixture_wallet, authenticated, app, URL
 from modules.M3_decision_engine.session import trading as service
 from modules.M2_tradingagents.analysis import backtest as backtest_service
-from schemas.command_schema import Setup, Command
+from schemas.m3_command_schema import Setup, Command
 from modules.M2_tradingagents.analysis.market import Market
 from models import trading as t
 

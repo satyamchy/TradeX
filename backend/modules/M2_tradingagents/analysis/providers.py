@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
-from schemas.analysis_run_schema import AnalysisProviderOutput, AnalysisProviderRequest
+from schemas.m2_analysis_run_schema import AnalysisProviderOutput, AnalysisProviderRequest
 from config.logger import bind_log_context, get_logger, reset_log_context
 
 logger = get_logger(__name__)

@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .errors import redact
-from schemas.analysis_schema import Rating, Research
+from schemas.m2_analysis_schema import Rating, Research
 
 _BUY = {"buy", "overweight"}
 _SELL = {"sell", "underweight"}

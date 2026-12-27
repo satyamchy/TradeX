@@ -112,6 +112,72 @@ class ScannerTests(TestCase):
         self.assertEqual(broker.cash_eps("1"),4.2)
         self.assertEqual(self.scan(unusual=True,minEps=1)["scan"]["status"],"NO_MATCHES")
 
+    def test_technical_without_ai_and_manual_research(self):
+        self.s.store.paper.controls["ai_analysis"]=False
+        with patch("modules.M2_tradingagents.analysis.research.analyse") as ai:
+            data=self.scan(unusual=True,forward=2)
+            self.assertEqual(data["scan"]["forwarded"],2)
+            report=data["rows"][0]["analysis"]
+            self.assertEqual(report["analysis_mode"],"TECHNICAL")
+            self.assertEqual(report["correlation_id"],data["scan"]["id"])
+            self.assertIn("recommendation",report)
+            with patch.object(self.s.market.history,"read",return_value={"bars":candles(),"provider":"DHAN"}), \
+                 patch("modules.M2_tradingagents.analysis.assessment.now_ist",return_value=NOW):
+                response=self.c.post("/api/v1/m2/analysis",json={"symbol":"AAA"})
+                self.assertEqual(response.status_code,200,response.text)
+                self.assertEqual(response.json()["symbol"],"AAA")
+            ai.assert_not_called()
+
+    def test_individual_batch_findings(self):
+        import json
+        findings=[dict(symbol=s,summary="Only "+s) for s in ("BBB","AAA")]
+        with patch("modules.M2_tradingagents.analysis.research.analyse",
+                   return_value={"output":{"report":json.dumps(findings)}}) as ai:
+            data=self.scan(unusual=True,forward=3,analysisMode="AI_ASSISTED")
+            rows=data["rows"]
+            self.assertEqual(rows[0]["analysis"]["finding"]["summary"],"Only AAA")
+            self.assertEqual(rows[1]["analysis"]["finding"]["summary"],"Only BBB")
+            self.assertIsNone(rows[2]["analysis"]["finding"])
+            self.s.forward(data["scan"]["id"],["AAA","BBB"])
+            ai.assert_called_once()
+
+    def test_independent_rejection_and_expired_evidence(self):
+        from modules.M1_stock_selection.scanner.analysis import brief
+        from modules.M2_tradingagents.analysis.assessment import assess, analyze_batch
+        from modules.M3_decision_engine.decision import load_assessment
+        data=self.scan(mode="MANUAL",symbols=["AAA"])
+        request=brief(data["rows"][0],NOW)
+        request.discovery.technical_indicators["trend"]=-1
+        self.assertEqual(assess(request,NOW).recommendation,"REJECT")
+        with patch.object(self.s.market.history,"read",side_effect=TimeoutError) as read:
+            reports=analyze_batch(self.s.store,self.s.market,[request],{},lambda:NOW+timedelta(hours=1))
+            read.assert_called_once()
+        result=load_assessment(self.s.store.paper,request.analysis_id)
+        self.assertEqual(result.recommendation,"REJECT")
+        self.assertIsNone(result.suggested_entry)
+        self.assertEqual(reports["AAA"][1]["data_freshness"],"STALE")
+
+    def test_deep_research_reuses_market_and_checks_company(self):
+        data=self.scan(mode="MANUAL",symbols=["AAA"])
+        row=data["rows"][0]
+        from modules.M1_stock_selection.scanner.analysis import brief
+        from modules.M2_tradingagents.analysis.assessment import analyze_batch
+        request=brief(row,NOW,"DEEP_RESEARCH")
+        request.discovery.market_snapshot.update(provider="Dhan",company="Alpha AAA")
+        request.discovery.security_id="42"
+        self.s.store.paper.controls["ai_analysis"]=False
+        event=dict(title="Alpha AAA denies order",published=NOW.isoformat(),publisher="reuters.com",
+                   url="https://news.google.com/example")
+        with patch.object(self.s.market.history,"read") as read, \
+             patch.object(self.s.market.broker,"resolve",return_value="42"), \
+             patch.object(self.s.market.broker,"cash_company",return_value={"EPS":"4","INDUSTRY":"Textiles"}), \
+             patch("modules.M1_stock_selection.scanner.news.news_search",return_value=[event]):
+            result=analyze_batch(self.s.store,self.s.market,[request],{},lambda:NOW)["AAA"][1]
+            read.assert_not_called()
+        self.assertEqual(result["evidence"]["market_snapshot"]["eps"],4)
+        self.assertIn("Disputed event requires confirmation",result["risks"])
+        self.assertNotEqual(result["recommendation"],"CONSIDER_LONG")
+
     def test_indicators(self):
         r,bars=describe(candles(),5,NOW)
         self.assertEqual(r["timestamp"],NOW.isoformat())

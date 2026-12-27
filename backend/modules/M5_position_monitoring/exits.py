@@ -7,7 +7,7 @@ from typing import Protocol
 from uuid import UUID
 
 from modules.M6_activity.tracking import observed
-from schemas.decision_schema import ExitEvaluationRequest
+from schemas.m3_decision_schema import ExitEvaluationRequest
 from schemas.common_schema import ExecutionResult
 from schemas.portfolio_schema import PositionEvaluation
 from schemas.common_schema import DecisionResult, DecisionStatus, ExecutionMode

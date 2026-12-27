@@ -7,3 +7,5 @@ Core identity tables: `users`, `user_settings`, `sessions`. Desk tables are user
 Stock lifecycle: candidate batch → candidate → analysis → stock journey stage/decision → paper or authorized order → position → monitoring/guardian events → exit/P&L. Composite user foreign keys prevent cross-account links; request keys and unique constraints provide idempotency. Do not delete migrations or user-scoped rows during cleanup.
 
 config/database.py owns the engine and session factories and legacy SQLite connections. Keep desk and pipeline metadata separate to preserve existing tables. config/pipeline_database.py registers pipeline models. Keep transaction ownership at the existing workflow boundary. Roll back failures, close sessions and keep account filters on reads and writes. The legacy SQLite account and activity stores remain for existing data.
+
+Desk M2 reuses stock_analyses and its user-scoped request key. A brief fingerprint covers evidence, freshness and configuration. In-flight claims are marked interrupted on a single-worker restart. Scanner metrics link to an assessment by analysisKey. Manual candidates may have no scan result.

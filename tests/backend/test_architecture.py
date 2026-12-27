@@ -36,6 +36,11 @@ def violations(sources):
             word in path.stem for word in ("discovery","screener","stock_selection","scanner")
         ) and not path.stem.startswith("m1_"):
             errors.append((path,"M1 prefix required"))
+        if root in ("routes","controllers","schemas"):
+            for prefix, words in (("m2_",("analysis","analysis_jobs","job_schema")),
+                                  ("m3_",("decision","command","paper_workflow","paper_trading"))):
+                if any(word in path.stem for word in words) and not path.stem.startswith(prefix):
+                    errors.append((path,prefix+" prefix required"))
         aliases = {}
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -86,15 +91,18 @@ def test_declarations_and_dependencies():
 
 
 @pytest.mark.parametrize("path, source, invalid", [
+    ("controllers/analysis_controller.py", "", True),
+    ("routes/m2_analysis_routes.py", "", False),
+    ("schemas/decision_schema.py", "", True),
     ("routes/route_discovery.py", "", True),
     ("controllers/m1_discovery_controller.py", "", False),
     ("modules/M5/schemas.py", "", True),
     ("modules/M2/routes.py", "", True),
-    ("controllers/analysis_controller.py", "from pydantic import BaseModel as BM\nclass Input(BM): pass", True),
+    ("controllers/m2_analysis_controller.py", "from pydantic import BaseModel as BM\nclass Input(BM): pass", True),
     ("modules/M3/dhan_client.py", "import dhanhq as sdk", True),
     ("routes/route_analysis.py", "class Stock(Base): pass", True),
     ("modules/M2/service.py", "@api.get('/stocks')\ndef stocks(): pass", True),
-    ("schemas/analysis_schema.py", "class Input(BaseModel): pass", False),
+    ("schemas/m2_analysis_schema.py", "class Input(BaseModel): pass", False),
     ("models/stock_analysis.py", "class Stock(Base): pass", False),
     ("modules/M3/service.py", "from models import order\nfrom modules.M6_activity.activity import log_activity", False),
 ])

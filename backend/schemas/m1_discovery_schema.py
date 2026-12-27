@@ -18,7 +18,7 @@ class Profile(BaseModel):
     marketLeaders: bool = False
     openingRange: bool = False
     retest: bool = False
-    analysisMode: Literal["STRATEGY_ONLY","AI_ASSISTED","DIRECT_STRATEGY"] = "STRATEGY_ONLY"
+    analysisMode: Literal["STRATEGY_ONLY","TECHNICAL","AI_ASSISTED","DEEP_RESEARCH","DIRECT_STRATEGY"] = "TECHNICAL"
     allocationPct: float = Field(100,gt=0,le=100)
     capitalLimit: float | None = Field(None,gt=0)
     maxSpreadPct: float | None = Field(None,gt=0)
@@ -75,6 +75,7 @@ class Profile(BaseModel):
 
 
 class Forward(BaseModel):
+    analysis_mode: Literal["TECHNICAL","AI_ASSISTED","DEEP_RESEARCH"] | None = None
     id: str = Field(pattern="^[0-9a-f]{32}$")
     symbols: list[Symbol] = Field(min_length=1,max_length=100)
 
@@ -105,5 +106,5 @@ class StockDiscoveryResult(BaseModel):
     affordability_status: str
     data_timestamp: str
     expiry: str
-    recommended_analysis_mode: Literal["STRATEGY_ONLY","AI_ASSISTED"]
+    recommended_analysis_mode: Literal["STRATEGY_ONLY","TECHNICAL","AI_ASSISTED","DEEP_RESEARCH"]
     warnings: list[str]

@@ -1,7 +1,6 @@
 """One cancellable scan per desk. Progress is exposed through the shared WebSocket."""
 import asyncio
 from collections import Counter
-from datetime import datetime
 import logging
 from threading import Event, Lock, Thread
 from time import monotonic
@@ -12,7 +11,7 @@ from modules.M1_stock_selection.scanner.providers import Cached, Dhan, Universe
 from modules.M2_tradingagents.analysis.history import Yahoo
 from models.scan import Store
 from config.settings import ROOT
-from modules.M1_stock_selection.scanner.indicators import describe, benchmark, freshness
+from modules.M1_stock_selection.scanner.indicators import describe, benchmark
 from modules.M1_stock_selection.scanner.ranking import rank, assess, discovery_result
 from modules.M1_stock_selection.scanner.news import start_news, collect_news, evidence
 
@@ -21,6 +20,7 @@ log = logging.getLogger(__name__)
 
 class Scanner:
     def __init__(self,paper,market):
+        self.market = market
         self.store = Store(paper)
         self.index = Universe(ROOT / "data")
         self.providers = {"Yahoo":Cached(Yahoo()),"Dhan":Cached(Dhan(market))}
@@ -177,7 +177,7 @@ class Scanner:
             self.update("Selecting candidates",95,selected=len(picked),rejected=len(rows)-len(picked),
                         reasons=dict(rejected),benchmark=bool(reference))
             self.store.save(self.current,rows,charts)
-            if q.forward and picked and self.store.paper.controls["ai_analysis"] and not self.cancel.is_set():
+            if q.forward and picked and not self.cancel.is_set():
                 self.update("Forwarding candidates to Module 2",97)
                 targets = [r["symbol"] for r in picked if r["qualifies"] and
                            r["freshness"]=="Delayed / unverified"][:q.forward]
@@ -205,12 +205,9 @@ class Scanner:
             self.record(self.current["status"],scanId=key,selected=self.current["selected"],
                         failures=self.current["failures"],seconds=self.current["elapsed"])
 
-    def forward(self,key,symbols,automatic=False):
-        if not self.store.paper.controls["ai_analysis"]:
-            if automatic:
-                return
-            raise ValueError("AI analysis disabled in Profile")
-        from modules.M1_stock_selection.scanner.analysis import analyse
+    def forward(self,key,symbols,automatic=False,mode=None):
+        from modules.M1_stock_selection.scanner.analysis import brief, ensure_candidate
+        from modules.M2_tradingagents.analysis.assessment import analyze_batch
         with self.submissions:
             status = self.store.get(key)
             if not automatic and status["status"] not in ("COMPLETED","NO_MATCHES"):
@@ -219,34 +216,26 @@ class Scanner:
             items = [rows[s] for s in dict.fromkeys(symbols)]
             if not all(r["selected"] for r in items):
                 raise ValueError("Only shortlisted stocks can be analysed")
-            batch = [r["discovery"] for r in items if not r.get("analysis") and
-                     r.get("discovery",{}).get("recommended_analysis_mode")=="AI_ASSISTED" and
-                     datetime.fromisoformat(r["discovery"]["expiry"])>=now_ist()]
-            review = None
-            if batch and not (automatic and self.cancel.is_set()):
-                from types import SimpleNamespace
-                from modules.M2_tradingagents.analysis.research import analyse as research
-                try:
-                    review = research(SimpleNamespace(paper=self.store.paper),SimpleNamespace(
-                        kind="discovery",key=uuid4().hex,journey=key,symbol=None,evidence=batch))["output"]["report"]
-                except Exception:
-                    review = "AI review unavailable. Technical validation only."
+            now = now_ist()
+            requests = []
+            candidates = {}
             for row in items:
-                if not self.store.paper.controls["ai_analysis"] or (automatic and self.cancel.is_set()):
+                if automatic and self.cancel.is_set():
                     break
-                if row.get("analysis"):
-                    continue
-                state = freshness(datetime.fromisoformat(row["timestamp"]),now_ist(),row["minutes"])
-                expired = row.get("discovery") and datetime.fromisoformat(row["discovery"]["expiry"])<now_ist()
-                if expired or state=="Stale" or (automatic and state!="Delayed / unverified"):
-                    row["module2"] = "Expired · rescan"
+                if not row.get("discovery"):
+                    row["module2"] = "Legacy scan - rescan"
                 else:
-                    try:
-                        row["analysis"] = asyncio.run(analyse(self.store,row,review))
-                        row["module2"] = "Completed"
-                    except Exception:
-                        log.exception("Local technical analysis failed for %s",row["symbol"])
-                        row["module2"] = "Failed · see server log"
+                    request = brief(row,now,mode)
+                    candidates[row["symbol"]] = asyncio.run(ensure_candidate(self.store,row))
+                    requests.append(request)
+            results = analyze_batch(self.store,self.market,requests,candidates,now_ist,
+                                    cancel=self.cancel if automatic else None)
+            for row in items:
+                if row["symbol"] in results:
+                    key_id, report = results[row["symbol"]]
+                    row.update(analysisKey=key_id,analysis=report,module2="Completed")
+                elif row.get("discovery"):
+                    continue
                 self.store.update(key,row)
                 self.record(row["module2"],scanId=key,symbol=row["symbol"],
                             analysisId=row.get("analysis",{}).get("id"))

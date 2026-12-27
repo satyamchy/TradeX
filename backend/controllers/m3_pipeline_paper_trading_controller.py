@@ -9,7 +9,7 @@ from modules.M3_decision_engine.service import DecisionEngineError
 from modules.M4_execution.service import ExecutionError
 from schemas.common_schema import DecisionResult, ExecutionResult
 from config.pipeline_composition import PaperTradingServiceFactory
-from controllers.paper_workflow_controller import IdempotencyKeyConflict, PaperTradingService, PaperTradingUnavailable, PaperWorkflowStartRequest
+from controllers.m3_paper_workflow_controller import IdempotencyKeyConflict, PaperTradingService, PaperTradingUnavailable, PaperWorkflowStartRequest
 from schemas.workflow_schema import PaperPositionView, PaperReassessmentView, PaperWorkflowView
 
 

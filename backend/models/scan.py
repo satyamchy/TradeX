@@ -1,5 +1,6 @@
 """Immutable scan metrics with separately stored research and a bounded chart cache."""
 from collections import OrderedDict
+from threading import Lock
 from datetime import datetime, timezone
 import json
 from config.settings import chart_cache_limits
@@ -18,9 +19,13 @@ def metrics(row):
 class Store:
     def __init__(self, paper):
         self.paper = paper
+        self.analysis_lock = Lock()
         self.charts = OrderedDict()
         self.ttl, self.limit = chart_cache_limits()
         with paper.transaction() as db:
+            db.conn.execute(update(t.analyses).where(t.analyses.c.user_id==db.uid,
+                t.analyses.c.request_key.like("brief:%"),t.analyses.c.status.in_(("RUNNING","QUEUED")))
+                .values(status="INTERRUPTED"))
             for scan in db.conn.execute(db.query(t.runs).where(t.runs.c.status=="RUNNING")).mappings():
                 db.put(t.runs,{"id":scan.id},status="INTERRUPTED",
                        details={**scan.details,"stage":"Server restarted"})
@@ -81,22 +86,32 @@ class Store:
             if symbol:
                 q = q.where(r.symbol==symbol)
             output = {}
-            for name,values,analysis,jid in db.conn.execute(q):
+            records = db.conn.execute(q).all()
+            keys = {values["analysisKey"] for _,values,_,_ in records if values.get("analysisKey")}
+            linked = dict(db.conn.execute(db.query(t.analyses,a.request_key,a.result).where(
+                a.request_key.in_(keys),a.status=="COMPLETED")).all()) if keys else {}
+            for name,values,analysis,jid in records:
                 if name in output:
                     continue
                 output[name] = dict(values,scanId=key,symbol=name,journey_id=jid)
+                if values.get("analysisKey"):
+                    analysis = linked.get(values["analysisKey"])
                 if analysis:
                     output[name].update(analysis=analysis,module2="Completed")
             return list(output.values())
+
+    def cached_bars(self,key,symbol):
+        with self.paper.ledger.lock:
+            self.prune()
+            entry = self.charts.get((key,symbol))
+        return json.loads(zlib.decompress(entry[1])) if entry else []
 
     def detail(self,key,symbol):
         rows = self.rows(key,symbol)
         if not rows:
             raise KeyError(symbol)
-        with self.paper.ledger.lock:
-            self.prune()
-            entry = self.charts.get((key,symbol))
-        return dict(row=rows[0],bars=json.loads(zlib.decompress(entry[1])) if entry else [],expired=not entry)
+        bars = self.cached_bars(key,symbol)
+        return dict(row=rows[0],bars=bars,expired=not bars)
 
     def update(self,key,row):
         with self.paper.transaction() as db:
@@ -125,6 +140,12 @@ class Selection:
             self.db.add(t.candidates,id=str(item.candidate_id),batch_id=str(batch.batch_id),
                         result_id=self.result_id,instrument=item.instrument.model_dump(mode="json"),input_delta={})
 
+def completed_assessment(db, analysis_id):
+    a = t.analyses.c
+    return db.conn.scalar(db.query(t.analyses,a.result).where(
+        a.id==str(analysis_id),a.status=="COMPLETED",a.request_key.like("brief:%")))
+
+
 def prior_analysis(db, key):
     return db.conn.execute(db.query(t.analyses).where(t.analyses.c.request_key == key)).mappings().first()
 
@@ -140,6 +161,20 @@ def candidate_for_scan(db, row, key):
 
 def save_analysis(db, key, report_id, existing, values):
     if existing:
-        db.put(t.analyses, {"request_key": key}, **values)
+        db.conn.execute(update(t.analyses).where(t.analyses.c.user_id==db.uid,
+            t.analyses.c.request_key==key).values(**values,updated_at=datetime.now(timezone.utc)))
     else:
         db.add(t.analyses, id=report_id, request_key=key, **values)
+
+
+def manual_candidate(db, request):
+    from uuid import uuid4
+    batch, candidate = str(uuid4()), str(uuid4())
+    d = request.discovery
+    db.add(t.batches,id=batch,details=dict(symbols=[d.symbol],exchange=d.exchange,
+           horizon=d.trading_horizon,status="COMPLETED",mode="MANUAL"))
+    db.add(t.candidates,id=candidate,batch_id=batch,result_id=None,
+           instrument=dict(symbol=d.symbol,exchange=d.exchange,security_id=d.security_id,
+                           trading_symbol=d.symbol,segment="NSE_EQ",analysis_ticker=d.symbol+".NS"),
+           input_delta={})
+    return candidate

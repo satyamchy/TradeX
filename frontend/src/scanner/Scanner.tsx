@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {useScanner,useSearch} from '../hooks/useScanner'
 import type {Row} from '../services/api'
 import {Results} from './Results'
-import { useControls } from '../controls'
+
 import './scanner.css'
 
 type Desk=ReturnType<typeof useScanner>
@@ -42,7 +42,7 @@ function Search({config:q,update}:{config:Row,update:(r:Row)=>void}){
 }
 
 function Configure({desk:d}:{desk:Desk}){
- const {ai_analysis}=useControls()
+
  const [q,set]=useState<Row>(d.defaults)
  const [name,rename]=useState('')
  const update=(r:Row)=>{
@@ -74,7 +74,7 @@ function Configure({desk:d}:{desk:Desk}){
  {select('provider','Data source',['AUTO','DHAN','YAHOO_FINANCE','Yahoo','Dhan'])}
  {select('minutes','Minutes',[5,15])}
  {select('horizon','Research horizon',['INTRADAY','SWING','SHORT_TERM'])}
- <label>Saved profiles<select value="" onChange={e=>{if(e.target.value){set({...d.defaults,...d.profiles[e.target.value]});rename(e.target.value)}}}>
+ <label>Saved profiles<select value="" onChange={e=>{if(e.target.value){const saved=d.profiles[e.target.value];set({...d.defaults,...saved,analysisMode:['AI_ASSISTED','DEEP_RESEARCH'].includes(saved.analysisMode)?saved.analysisMode:'TECHNICAL'});rename(e.target.value)}}}>
  <option value="">Load profile…</option>{Object.keys(d.profiles).map(k=><option key={k}>{k}</option>)}</select></label>
  </div>
  <details><summary>Discovery methods, paper capital and scheduling</summary>
@@ -82,10 +82,10 @@ function Configure({desk:d}:{desk:Desk}){
  {toggle('news','News and events')}{toggle('marketLeaders','Market and sector leaders')}
  {toggle('openingRange','15-minute opening breakout')}{toggle('retest','Breakout retest')}
  <label>Sector contains<input value={q.sector??''} onChange={e=>update({sector:e.target.value})}/></label>
- {select('analysisMode','M2 review',['STRATEGY_ONLY','AI_ASSISTED','DIRECT_STRATEGY'])}
+ {select('analysisMode','M2 review',['TECHNICAL','AI_ASSISTED','DEEP_RESEARCH'])}
  <label>Daily scan IST<input type="time" min="09:15" max="15:30" value={q.scheduleAt??''} onChange={e=>update({scheduleAt:e.target.value||null})}/></label>
  </div>
- <p>Save a named profile to schedule it on NSE trading days. Clear the time and save again to stop. AI review sends shortlisted market evidence and headlines to your configured provider. Direct mode falls back to technical review without a validated signal.</p>
+ <p>Save a named profile to schedule it on NSE trading days. Clear the time and save again to stop. AI and deep review send shortlisted market evidence and headlines to your configured provider. Technical review works without an AI provider. Deep research can also request missing company and news evidence.</p>
  <div className="fields">{Object.entries({allocationPct:'Free cash %',capitalLimit:'Total capital cap (INR)',reserved:'Reserve (INR)',maxSpreadPct:'Max spread % (Dhan)',minEps:'Min EPS (Dhan)',minQuantity:'Minimum shares',lotSize:'Lot size',p1:'P1 minimum',p2:'P2 minimum'}).map(([k,label])=>
  <label key={k}>{label}<input type="number" min={k==='minEps'?undefined:0} value={q[k]??''} onChange={e=>update({[k]:e.target.value===''?null:+e.target.value})}/></label>)}</div>
  <p>Optional Dhan filters request depth and company information. Missing values fail automatic filters. Positive EPS earns fundamental points. Preliminary NSE paper wallet estimate only. M3 validates account risk. Swing (2-7 days) and short term (1-4 weeks) require price above the mean close of the last 5 and 10 completed sessions respectively for automatic selection.</p></details>
@@ -104,8 +104,8 @@ function Configure({desk:d}:{desk:Desk}){
  onChange={e=>update({weights:{...q.weights,[k]:+e.target.value}})}/></label>)}</div>
  <p>Score measures profile fit. Volume reaches full points at 3×, momentum at +3%, EMA spread at one ATR and turnover at ₹10 crore. Breakout requires a close above prior high and resistance. Sector and relative performance cap at +2 percentage points. Missing comparisons score zero.</p></details>
  <div className="controls">
- <label className="check"><input type="checkbox" disabled={!ai_analysis} checked={ai_analysis&&q.forward>0} onChange={e=>update({forward:e.target.checked?Math.min(3,q.limit):0})}/> Auto-forward top matches</label>
- {ai_analysis&&q.forward>0&&<input title="Send up to five qualified matches for the selected M2 review." aria-label="Forward count" type="number" min={1} max={Math.min(5,q.limit)} value={q.forward} onChange={e=>update({forward:+e.target.value})}/>}
+ <label className="check"><input type="checkbox" checked={q.forward>0} onChange={e=>update({forward:e.target.checked?Math.min(3,q.limit):0})}/> Auto-forward top matches</label>
+ {q.forward>0&&<input title="Send up to five qualified matches for the selected M2 review." aria-label="Forward count" type="number" min={1} max={Math.min(5,q.limit)} value={q.forward} onChange={e=>update({forward:+e.target.value})}/>}
  <input placeholder="Profile name" value={name} onChange={e=>rename(e.target.value)}/>
  <button disabled={!name.trim()||d.pending} onClick={()=>d.save(name.trim(),q)}>Save profile</button>
  <button onClick={()=>{set(d.defaults);rename('')}}>Reset filters</button></div>
@@ -117,7 +117,7 @@ function Configure({desk:d}:{desk:Desk}){
 }
 
 export default function Scanner({live}:{live?:Row}){
- const {ai_analysis}=useControls()
+
  const d=useScanner(live)
  const s=d.current
  return <div className="scanner">
@@ -140,7 +140,7 @@ export default function Scanner({live}:{live?:Row}){
  <p>{s.events.join(' → ')}</p>{Object.entries(s.reasons||{}).map(([k,v])=><div key={k}>{k} · {String(v)}</div>)}
  <pre>{JSON.stringify(s.config,null,2)}</pre></details>
  </section>}
- {s&&s.status!=='RUNNING'&&d.rows.length>0&&<Results key={s.id} scan={s} rows={d.rows} send={d.forward} pending={!ai_analysis||d.pending}/>}
+ {s&&s.status!=='RUNNING'&&d.rows.length>0&&<Results key={s.id} scan={s} rows={d.rows} send={d.forward} pending={d.pending}/>}
  </div>
 }
 

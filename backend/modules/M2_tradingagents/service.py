@@ -34,7 +34,7 @@ from .errors import describe, is_transient, redact
 from .extract import build_research, map_rating, text
 from .knowledge import AGENT_ID, FileKnowledgeProvider, KnowledgeDoc, KnowledgeError, KnowledgeProvider, render_block
 from config.analysis_profiles import Profile, get_profile
-from schemas.analysis_schema import (
+from schemas.m2_analysis_schema import (
     AnalysisError,
     AnalysisRequest,
     AnalysisResponse,

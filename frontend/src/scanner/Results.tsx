@@ -45,6 +45,12 @@ function Detail({ row: r, close }: { row: Row, close: () => void }) {
         <div className="controls" key={group}><b>{group}</b>{Object.entries(conditions).map(([k, v]) =>
           <span key={k} className={v ? 'gain' : 'loss'}>{v ? '✓' : '×'} {k}</span>)}</div>)}
       {r.analysis && <><h3>Module 2 · {r.analysis.provider} · {r.analysis.direction}</h3>
+        {r.analysis.recommendation&&<>
+          <p>{r.analysis.analysis_mode} / {r.analysis.recommendation} / {r.analysis.data_freshness}</p>
+          <p>{r.analysis.reasoning?.join(' ')}</p>
+          {r.analysis.strategy&&<p>{r.analysis.strategy} / Indicative entry {r.analysis.suggested_entry} / Target {r.analysis.target} / Stop {r.analysis.stop_loss}</p>}
+          <p>{r.analysis.risks?.join(' / ')}</p>
+        </>}
         {Object.values(r.analysis.reports as Record<string, string>).map(text => <p key={text}>{text}</p>)}
         <small>Analysis ID {r.analysis.id}</small></>}
     </>}

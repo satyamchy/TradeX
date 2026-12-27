@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import Header, HTTPException, Request
 
 from config.auth import current_user, require_trader
-from schemas.job_schema import AnalysisJobView
+from schemas.m2_job_schema import AnalysisJobView
 from modules.M2_tradingagents.jobs.service import AnalysisJobManager
 from modules.M2_tradingagents.analysis.service import AIAnalysisService, InvalidAnalysisRequest
 from modules.M1_stock_selection.service import CandidateNotFoundError

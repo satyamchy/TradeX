@@ -7,7 +7,7 @@ from uuid import UUID
 
 from config.logger import bind_log_context, reset_log_context
 from schemas.common_schema import AnalysisResult, AnalysisStatus, EvaluateTradeRequest
-from schemas.decision_schema import DecisionResult
+from schemas.m3_decision_schema import DecisionResult
 
 
 class AnalysisResultService(Protocol):
@@ -51,3 +51,15 @@ async def evaluate_trade(
         )
     finally:
         reset_log_context(tokens)
+
+
+
+def load_assessment(paper, analysis_id: UUID):
+    """Read the authenticated desk's advisory research without creating an intent."""
+    from models.scan import completed_assessment
+    from schemas.m2_analysis_schema import StockAnalysisResult
+    with paper.transaction() as db:
+        data = completed_assessment(db,analysis_id)
+    if not data:
+        raise AnalysisUnavailable("completed desk assessment was not found")
+    return StockAnalysisResult.model_validate(data)

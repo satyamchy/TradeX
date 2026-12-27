@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 
 from models.decision_queries import SqlAlchemyDecisionRepository
-from schemas.decision_schema import (
+from schemas.m3_decision_schema import (
     AccountRiskSnapshot,
     MarketSnapshot,
     StrategyPolicy,

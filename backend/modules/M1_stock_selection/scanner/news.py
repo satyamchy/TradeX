@@ -11,8 +11,8 @@ QUERIES = ("India RBI policy trade agreement exports tariffs global economy",
            "Indian government policy industry sectors market news")
 
 
-def start_news(now):
-    return [POOL.submit(news_search,query,int(now.timestamp())//600) for query in QUERIES]
+def start_news(now,queries=QUERIES):
+    return [POOL.submit(news_search,query,int(now.timestamp())//600) for query in queries]
 
 
 def collect_news(tasks, now, horizon):

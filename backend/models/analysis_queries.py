@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from models.analysis_job import AnalysisJobRecord
 from models.analysis import AnalysisRunRecord
-from schemas.analysis_run_schema import AnalysisFilters
+from schemas.m2_analysis_run_schema import AnalysisFilters
 from schemas.common_schema import AnalysisResult
 
 

@@ -8,7 +8,7 @@ from uuid import UUID
 from config.logger import bind_log_context, reset_log_context
 from modules.M4_execution.service import ExecutionServiceProtocol
 from schemas.common_schema import DecisionStatus, ExecutionMode, ExecutionRequest
-from schemas.decision_schema import DecisionResult
+from schemas.m3_decision_schema import DecisionResult
 from schemas.execution_schema import ExecutionResult
 
 

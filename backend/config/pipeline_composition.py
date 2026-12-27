@@ -27,7 +27,7 @@ from modules.M3_decision_engine.handoff import AnalysisDecisionWorkflow
 from modules.M4_execution.handoff import DecisionExecutionWorkflow
 from modules.M5_position_monitoring.exits import PositionExitWorkflow
 from modules.M5_position_monitoring.handoff import ExecutionPositionWorkflow
-from controllers.paper_workflow_controller import PaperTradingService, PaperTradingUnavailable
+from controllers.m3_paper_workflow_controller import PaperTradingService, PaperTradingUnavailable
 
 
 @dataclass
