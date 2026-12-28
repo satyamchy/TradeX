@@ -31,7 +31,7 @@ Use a Python web service from the repository root with Root Directory set to **b
 | Runtime | Python 3.11, set PYTHON_VERSION=3.11.14. Local tests used 3.11.5 |
 | Build | `python -m pip install -r requirements-api.txt` |
 | Start | `python -m uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1` |
-| Health check | HEAD / returns 200. Set the HTTP health check path to /scanner for a 307 after ASGI startup. Authenticated /api/v1/health must return ready true and execution PAPER. An anonymous 401 there is expected |
+| Health check | Set the HTTP health check path to / for a direct 200 after ASGI startup. GET and HEAD are supported. The backend-only response is empty. Authenticated /api/v1/health must return ready true and execution PAPER. An anonymous 401 there is expected |
 | Network | HTTPS and WSS on the same Render service. Configure api.example.com and replace example names everywhere |
 
 Render accepts a 3xx liveness response. The redirect does not prove database health. See [health checks](https://render.com/docs/health-checks), [port binding](https://render.com/docs/web-services) and [Python versions](https://render.com/docs/python-version).
@@ -83,7 +83,7 @@ The client derives wss://api.example.com/api/v1/events from the HTTPS origin. It
 
 ## Hosted acceptance checklist
 
-1. Confirm a single backend worker, database migration and expected PostgreSQL tables. Check /scanner returns 307 and anonymous /api/v1/health returns 401. Confirm the production frontend contacts the correct HTTPS API.
+1. Confirm a single backend worker, database migration and expected PostgreSQL tables. Check GET / returns 200, /scanner redirects to /#/scanner and anonymous /api/v1/health returns 401. Confirm the production frontend contacts the correct HTTPS API.
 2. Sign in as the owner on the Vercel domain. Inspect the HttpOnly Secure SameSite=None cookie, authenticated health, WSS updates, reload and Fetch existing session. Reject a mutation from an untrusted origin. Sign out and verify session invalidation.
 3. Test a disposable trader and viewer. Verify restrictions, no cross-account reads and no credentials in responses, logs or browser assets.
 4. In PAPER only, save a test scanner profile, run technical research, verify per-stock output and the M3 decision. Use DEMO to exercise approval, simulated entry, monitoring, rejected loss, explicitly approved simulated exit, fees and journey. Clear test schedules.

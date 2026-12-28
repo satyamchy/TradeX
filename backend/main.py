@@ -50,8 +50,11 @@ def create_app(
         register_desk(application)
         preserve_command_names(application)
         dist = ROOT.parent / "frontend/dist"
-        if dist.exists():
+        if (dist / "index.html").is_file():
             application.mount("/", StaticFiles(directory=dist, html=True))
+        else:
+            from routes.route_dashboard import backend_only
+            application.include_router(backend_only)
     elif profile == "pipeline":
         from starlette.middleware.sessions import SessionMiddleware
         application.add_middleware(SessionMiddleware, secret_key=settings.session_secret,

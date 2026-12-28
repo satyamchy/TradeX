@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from config.settings import trusted_hosts
@@ -17,3 +18,19 @@ def test_render_probes_and_host_isolation(monkeypatch):
     response = client.get("/scanner", headers={"host": "other.onrender.com"})
     assert response.status_code == 400
     assert response.text == "Invalid host header"
+
+
+@pytest.mark.parametrize("bundled", [False, True])
+def test_render_follows_scanner_redirect(monkeypatch, tmp_path, bundled):
+    monkeypatch.setattr("main.ROOT", tmp_path / "backend")
+    monkeypatch.setattr("main.hosts", ["desk-test.onrender.com"])
+    dist = tmp_path / "frontend" / "dist"
+    if bundled:
+        dist.mkdir(parents=True)
+        (dist / "index.html").write_text("TradeX dashboard")
+    client = TestClient(create_app(), base_url="https://desk-test.onrender.com", follow_redirects=True)
+    assert client.get("/").status_code == 200
+    response = client.get("/scanner")
+    assert [item.status_code for item in response.history] == [307]
+    assert response.status_code == 200
+    assert response.text == ("TradeX dashboard" if bundled else "")
