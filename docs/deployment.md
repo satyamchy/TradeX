@@ -51,7 +51,7 @@ The values below are for the public desk. Use Render environment secrets, never 
 | OWNER_EMAIL | First bootstrap only | owner@example.test | administrator email |
 | OWNER_PASSWORD | First bootstrap only, 12 characters minimum and up to 72 UTF-8 bytes | unique test password | password manager generated, remove bootstrap secrets after provisioning |
 | COOKIE_SECURE | Required for production __Host-tradex cookies | false on HTTP | true |
-| TRUSTED_ORIGINS | Exact browser origins for CORS, mutations and sockets, no trailing slash | http://localhost:5173,http://localhost:8000,http://127.0.0.1:8000 | https://desk.example.com |
+| TRUSTED_ORIGINS | Exact browser origins for CORS, mutations and sockets, no trailing slash. Production can explicitly include the four local origins shown here for development. Remote origins require HTTPS | http://localhost:5173,http://localhost:8000,http://127.0.0.1:8000,http://127.0.0.1:5173 | https://trade-x-sable-ten.vercel.app |
 | TRUSTED_HOSTS | Backend hostnames only | localhost,127.0.0.1 | api.example.com,SERVICE.onrender.com |
 | BACKEND_HOST / BACKEND_PORT | Local config.run binding only | 127.0.0.1 / 8000 | overridden by Uvicorn and Render PORT |
 | TRADING_MODE / LIVE_TRADING_ENABLED / DHAN_LIVE_READY | Explicit paper safety settings | paper / false / false | paper / false / false |
