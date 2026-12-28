@@ -8,7 +8,7 @@ import asyncio
 from fastapi import HTTPException, Request
 from starlette.responses import JSONResponse
 from config.settings import cookie, origins
-from config.permissions import LOGIN
+from config.permissions import LOGIN, SELF
 from modules.M6_activity import events
 
 
@@ -17,6 +17,9 @@ from config.auth import identity
 
 async def guard(request: Request, call_next):
     path = request.url.path
+    desks = getattr(request.app.state, "desks", None)
+    if desks and desks.failed and path in ("/", "/scanner"):
+        return JSONResponse({"detail": "Desk startup failed"}, 503)
     if not path.startswith("/api/"):
         return await call_next(request)
     if request.method not in ("GET","HEAD","OPTIONS") and (
@@ -31,6 +34,8 @@ async def guard(request: Request, call_next):
     except HTTPException as exc:
         return JSONResponse({"detail":exc.detail}, exc.status_code)
     request.state.user, request.state.sid = user, sid
+    if not state.desks.ready and path not in SELF:
+        return JSONResponse({"detail": "Desk handoff in progress"}, 503, headers={"Retry-After": "2"})
     if target is None:
         return await call_next(request)
     desk = request.state.desk = await state.desks.get(target)

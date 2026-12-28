@@ -3090,3 +3090,5 @@ M2 reuses valid scanner evidence and owner-scoped charts. Missing or expired can
 
 ## Deployment regression
 The paper command desk passes confirmed simulated limits through M4 command_fill. Its worker guard uses PostgreSQL session locking. No live gateway or credential permissions changed. Nifty membership is validated before excluding non-EQ series. A real read-only funds request was denied, so no broker readiness is implied. See [deployment checks](../docs/deployment.md).
+
+During Render deployments the standby process opens no desks and starts no Dhan renewal tasks. The replacement initializes linked accounts after acquiring the PostgreSQL worker lock.

@@ -1,6 +1,6 @@
 # TradeX architecture
 
-Run .\.venv\Scripts\python.exe -m config.run from backend/. The React/Vite client calls main:app. main.py owns FastAPI construction, middleware registration, lifespan selection and the final frontend/dist mount. create_app selects one isolated profile. Only desk is public.
+Run .\.venv\Scripts\python.exe -m config.run from backend/. The React/Vite client calls main:app. main.py owns FastAPI construction, middleware registration and lifespan selection. routes.register_desk registers the API and mounts frontend/dist when bundled. create_app selects one isolated profile. Only desk is public.
 
 Follow routes/route_<area>.py to controllers/<area>_controller.py to modules/M1 through M6 and models/. Keep HTTP binding in routes, orchestration in controllers, Pydantic validation in schemas/<area>_schema.py and ORM declarations and queries in models. Group shared pure helpers in utils. Keep settings, authentication, database factories, middleware and scheduler wiring in config. Only config/settings.py loads dotenv. Keep upgrades in migrations and the existing initialization tools.
 
@@ -19,3 +19,5 @@ M1 routes and controllers use m1_ prefixes. Desk discovery schemas live in schem
 Dedicated analysis and decision HTTP files and schemas use m2_ and m3_ prefixes. Shared desk routers remain aggregators. Desk assessment uses direct service calls and preserves the separate TradingAgents preview.
 
 Deploy one main:app process with requirements-api.txt. The optional pipeline session middleware is imported only when selected. [Production configuration](../docs/deployment.md).
+
+The desk lifespan in config/scheduler.py permits a Render PostgreSQL standby to serve liveness and authentication. Only the lock holder runs desk initialization and schedules. Shutdown drains desks before releasing ownership.

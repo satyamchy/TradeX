@@ -15,7 +15,7 @@ sys.path.insert(0, str(root / "backend"))
 
 def verify():
     from fastapi.testclient import TestClient
-    from main import app
+    from main import app, create_app
     from sqlalchemy import inspect
     from config.database import connect
     engine=connect().kw["bind"]
@@ -71,6 +71,40 @@ def verify():
                 c.post("/api/v1/command",headers=headers,json=approval)
                 assert snapshot(next(iter(app.state.desks.items.values())))["position"]["quantity"]==position["quantity"]
             print("Authenticated PostgreSQL paper desk cycle",cycle+1,"tables",len(tables),flush=True)
+
+
+    import time
+    os.environ["RENDER_EXTERNAL_HOSTNAME"] = "desk-test.onrender.com"
+    replacement = create_app()
+    with TestClient(replacement, base_url="https://api.example.org") as new:
+        successor = create_app()
+        with TestClient(successor, base_url="https://api.example.org") as standby:
+            assert standby.get("/").status_code == 200
+            assert standby.post(url, json={"login":"testowner","password":os.environ["OWNER_PASSWORD"]}, headers=headers).status_code == 200
+            assert standby.get("/api/v1/auth/me").status_code == 200
+            assert standby.get("/api/v1/health").status_code == 503
+            assert standby.post("/api/v1/command", headers=headers, json=approval).status_code == 503
+            assert not successor.state.desks.items and replacement.state.desks.ready
+        assert new.get("/").status_code == 200
+
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        old = ExitStack()
+        stack.enter_context(old)
+        old.enter_context(TestClient(create_app(), base_url="https://api.example.org"))
+        client = stack.enter_context(TestClient(create_app(), base_url="https://api.example.org"))
+        assert not client.app.state.desks.ready
+        assert client.post(url,json={"login":"testowner","password":os.environ["OWNER_PASSWORD"]},headers=headers).status_code == 200
+        assert client.get("/api/v1/health").status_code == 503
+        old.close()
+        for _ in range(100):
+            if client.app.state.desks.ready:
+                break
+            time.sleep(.1)
+        assert client.app.state.desks.ready and len(client.app.state.desks.items) == 1
+        assert client.get("/api/v1/health").json()["execution"] == "PAPER"
+        print("PostgreSQL standby, shutdown and takeover passed")
+    engine.dispose()
 
 
 if __name__=="__main__":

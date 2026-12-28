@@ -11,7 +11,14 @@ LOCAL_ORIGINS = (
     "http://localhost:5173", "http://127.0.0.1:5173",
     "http://localhost:8000", "http://127.0.0.1:8000",
 )
-origins = os.getenv("TRUSTED_ORIGINS", ",".join(LOCAL_ORIGINS)).split(",")
+
+
+def trusted_origins():
+    configured = os.getenv("TRUSTED_ORIGINS", ",".join(LOCAL_ORIGINS))
+    return [origin.strip().rstrip("/") for origin in configured.split(",")]
+
+
+origins = trusted_origins()
 
 
 def trusted_hosts():

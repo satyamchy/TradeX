@@ -11,3 +11,5 @@ config/database.py owns the engine and session factories and legacy SQLite conne
 Desk M2 reuses stock_analyses and its user-scoped request key. A brief fingerprint covers evidence, freshness and configuration. In-flight claims are marked interrupted on a single-worker restart. Scanner metrics link to an assessment by analysisKey. Manual candidates may have no scan result.
 
 PostgreSQL uses session advisory lock 745820917 for the desk worker and transaction lock 745820916 for migration. Use direct PostgreSQL or a session pooler. SQLite retains its file lock. No new tables. See [backup and recovery](../docs/deployment.md).
+
+During a Render overlap only the PostgreSQL lock holder initializes tables and opens desks. The replacement retries every two seconds. SQLite and standalone initialization still reject competing workers.

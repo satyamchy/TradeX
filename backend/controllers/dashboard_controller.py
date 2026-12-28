@@ -1,6 +1,6 @@
 import asyncio
 from fastapi import Request, WebSocket, WebSocketDisconnect, HTTPException
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import RedirectResponse
 from config.auth import identity
 from config.settings import cookie, origins
 from controllers import trading_controller
@@ -9,7 +9,7 @@ from modules.M3_decision_engine.session import trading as session_service
 
 # Service diagnostics. No dedicated dashboard page.
 async def startup_probe():
-    return Response(status_code=200)
+    return {"service": "TradeX", "status": "ok"}
 
 
 async def health(request: Request):
@@ -32,6 +32,8 @@ async def desk_events(ws: WebSocket):
     try:
         while True:
             user, _, target = await asyncio.to_thread(identity,state.db,ws.cookies.get(cookie()),ws.url.path)
+            if not state.desks.ready:
+                return await ws.close(code=1013)
             desk = await state.desks.get(target)
             if ws.application_state.name == "CONNECTING":
                 await ws.accept()

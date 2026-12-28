@@ -1,12 +1,15 @@
 """Desk lifespan and per-user worker ownership."""
 from models import accounts
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, ExitStack
+import logging
+import os
 
 from fastapi import HTTPException
 from modules.M4_execution.gateways.desk_broker import DhanBroker
 from modules.M1_stock_selection.scanner.service import Scanner
-from config.worker import single_worker
+from config.worker import LedgerBusy, single_worker
+from config.settings import validate
 from modules.M4_execution.gateways.dhan_auth import Account
 from modules.M4_execution.gateways.dhan_service import SingleFlight
 from modules.M2_tradingagents.analysis.market import Market
@@ -23,7 +26,6 @@ from models.accounts import User, CONTROL_FIELDS
 
 async def scheduled_discovery(scanner):
     from modules.M1_stock_selection.discovery import start_due_profile
-    import logging
     while True:
         await asyncio.sleep(30)
         try:
@@ -35,6 +37,8 @@ async def scheduled_discovery(scanner):
 class Desks:
     def __init__(self, db):
         self.db = db
+        self.ready = False
+        self.failed = False
         self.items = {}
         self.lock = asyncio.Lock()
 
@@ -80,21 +84,63 @@ class Desks:
                 await asyncio.to_thread(state.scanner.thread.join)
 
 
+async def activate(desks):
+    await asyncio.to_thread(initialize, desks.db)
+    with desks.db() as session:
+        users = accounts.active_desks(session)
+    for user in users:
+        await desks.get(user)
+    desks.ready = True
+    logging.info("TradeX desk worker active")
+
+
+async def take_over(desks, leases, stopping):
+    engine = desks.db.kw["bind"]
+    try:
+        while not stopping.is_set():
+            try:
+                await asyncio.wait_for(stopping.wait(), timeout=2)
+                return
+            except asyncio.TimeoutError:
+                pass
+            try:
+                await asyncio.to_thread(leases.enter_context, single_worker(engine))
+            except LedgerBusy:
+                continue
+            await activate(desks)
+            return
+    except Exception:
+        desks.failed = True
+        logging.exception("TradeX desk takeover failed")
+        for uid in list(desks.items):
+            await desks.stop(uid)
+
+
 @asynccontextmanager
 async def lifespan(app):
     db = app.state.db = connect()
+    engine = db.kw["bind"]
     desks = app.state.desks = Desks(db)
-    with single_worker(db.kw["bind"]):
+    stopping = asyncio.Event()
+    takeover = None
+    with ExitStack() as leases:
+        leases.callback(engine.dispose)
         try:
-            initialize(db)
-            with db() as session:
-                users = accounts.active_desks(session)
-            for user in users:
-                await desks.get(user)
+            try:
+                leases.enter_context(single_worker(engine))
+            except LedgerBusy:
+                if engine.dialect.name != "postgresql" or not os.getenv("RENDER_EXTERNAL_HOSTNAME"):
+                    raise
+                validate()
+                logging.warning("Waiting for the previous TradeX worker to release PostgreSQL")
+                takeover = asyncio.create_task(take_over(desks, leases, stopping))
+            else:
+                await activate(desks)
             yield
         finally:
+            stopping.set()
+            if takeover:
+                await takeover
+            desks.ready = False
             for uid in list(desks.items):
                 await desks.stop(uid)
-            db.kw["bind"].dispose()
-
-
