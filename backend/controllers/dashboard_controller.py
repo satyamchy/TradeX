@@ -1,6 +1,6 @@
 import asyncio
 from fastapi import Request, WebSocket, WebSocketDisconnect, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from config.auth import identity
 from config.settings import cookie, origins
 from controllers import trading_controller
@@ -8,6 +8,10 @@ from modules.M3_decision_engine.session import trading as session_service
 
 
 # Service diagnostics. No dedicated dashboard page.
+async def startup_probe():
+    return Response(status_code=200)
+
+
 async def health(request: Request):
     desk = request.state.desk
     session = await asyncio.to_thread(session_service.snapshot,desk)

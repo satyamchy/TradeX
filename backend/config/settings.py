@@ -12,14 +12,27 @@ LOCAL_ORIGINS = (
     "http://localhost:8000", "http://127.0.0.1:8000",
 )
 origins = os.getenv("TRUSTED_ORIGINS", ",".join(LOCAL_ORIGINS)).split(",")
-hosts = os.getenv("TRUSTED_HOSTS", "localhost,127.0.0.1").split(",")
+
+
+def trusted_hosts():
+    configured = os.getenv("TRUSTED_HOSTS", "localhost,127.0.0.1")
+    names = [name.strip().lower() for name in configured.split(",") if name.strip()]
+    render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip().lower()
+    if render_host:
+        names.extend([render_host, "localhost", "127.0.0.1"])
+    if not names or any("*" in name for name in names):
+        raise RuntimeError("Configure exact trusted hosts")
+    return list(dict.fromkeys(names))
+
+
+hosts = trusted_hosts()
 
 
 def validate():
     if len(os.environ["JWT_SECRET"].encode()) < 32:
         raise RuntimeError("Set a random JWT_SECRET of at least 32 bytes")
     Fernet(os.environ["CREDENTIALS_KEY"].encode())
-    if "*" in origins or "*" in hosts:
+    if "*" in origins:
         raise RuntimeError("Configure exact trusted hosts and origins")
     if os.getenv("APP_ENV","").strip().lower() == "production" and (
         not os.getenv("TRUSTED_ORIGINS")

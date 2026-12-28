@@ -31,7 +31,7 @@ Use a Python web service from the repository root with Root Directory set to **b
 | Runtime | Python 3.11, set PYTHON_VERSION=3.11.14. Local tests used 3.11.5 |
 | Build | `python -m pip install -r requirements-api.txt` |
 | Start | `python -m uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1` |
-| Health check | /scanner returns 307 after ASGI startup. Authenticated /api/v1/health must return ready true and execution PAPER. An anonymous 401 there is expected |
+| Health check | HEAD / returns 200. Set the HTTP health check path to /scanner for a 307 after ASGI startup. Authenticated /api/v1/health must return ready true and execution PAPER. An anonymous 401 there is expected |
 | Network | HTTPS and WSS on the same Render service. Configure api.example.com and replace example names everywhere |
 
 Render accepts a 3xx liveness response. The redirect does not prove database health. See [health checks](https://render.com/docs/health-checks), [port binding](https://render.com/docs/web-services) and [Python versions](https://render.com/docs/python-version).
@@ -52,7 +52,7 @@ The values below are for the public desk. Use Render environment secrets, never 
 | OWNER_PASSWORD | First bootstrap only, 12 characters minimum and up to 72 UTF-8 bytes | unique test password | password manager generated, remove bootstrap secrets after provisioning |
 | COOKIE_SECURE | Required for production __Host-tradex cookies | false on HTTP | true |
 | TRUSTED_ORIGINS | Exact browser origins for CORS, mutations and sockets, no trailing slash. Production can explicitly include the four local origins shown here for development. Remote origins require HTTPS | http://localhost:5173,http://localhost:8000,http://127.0.0.1:8000,http://127.0.0.1:5173 | https://trade-x-sable-ten.vercel.app |
-| TRUSTED_HOSTS | Backend hostnames only | localhost,127.0.0.1 | api.example.com,SERVICE.onrender.com |
+| TRUSTED_HOSTS | Backend hostnames only. Render adds RENDER_EXTERNAL_HOSTNAME and loopback automatically. Include all verified custom backend domains | localhost,127.0.0.1 | api.example.com,SERVICE.onrender.com |
 | BACKEND_HOST / BACKEND_PORT | Local config.run binding only | 127.0.0.1 / 8000 | overridden by Uvicorn and Render PORT |
 | TRADING_MODE / LIVE_TRADING_ENABLED / DHAN_LIVE_READY | Explicit paper safety settings | paper / false / false | paper / false / false |
 | LEGACY_PAPER_AUTOMATION | Optional pipeline flag | false | false |
