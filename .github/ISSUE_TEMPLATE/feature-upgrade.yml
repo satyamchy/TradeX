@@ -1,0 +1,51 @@
+name: TradeX upgrade
+description: Submit a upgrade issue for triage
+title: "[upgrade] "
+labels: ["type:upgrade", "status:backlog"]
+body:
+  - type: markdown
+    attributes: {"value":"Use the title above for a short summary. Use synthetic data only. Report security concerns privately. Remove account data, keys and logs."}
+  - type: textarea
+    id: description
+    attributes: {"label":"Description","description":"Use safe examples or indicate N/A."}
+    validations: {"required":true}
+  - type: textarea
+    id: current
+    attributes: {"label":"Current behavior","description":"Use safe examples or indicate N/A."}
+    validations: {"required":true}
+  - type: textarea
+    id: expected
+    attributes: {"label":"Expected behavior","description":"Use safe examples or indicate N/A."}
+    validations: {"required":true}
+  - type: textarea
+    id: compatibility
+    attributes: {"label":"Compatibility and migration","description":"Use safe examples or indicate N/A."}
+    validations: {"required":true}
+  - type: textarea
+    id: environment
+    attributes: {"label":"Environment","description":"Use safe examples or indicate N/A."}
+    validations: {"required":false}
+  - type: textarea
+    id: acceptance
+    attributes: {"label":"Acceptance criteria","description":"List observable pass conditions, one per line."}
+    validations: {"required":true}
+  - type: dropdown
+    id: priority
+    attributes: {"label":"Priority","options":["critical","high","medium","low"],"multiple":false}
+    validations: {"required":true}
+  - type: dropdown
+    id: affected
+    attributes: {"label":"Affected modules","options":["frontend","auth","database","m1","m2","m3","m4","m5","m6","ci","framework"],"multiple":true}
+    validations: {"required":true}
+  - type: textarea
+    id: dependencies
+    attributes: {"label":"Dependencies","description":"Use safe examples or indicate N/A."}
+    validations: {"required":false}
+  - type: textarea
+    id: risks
+    attributes: {"label":"Risks","description":"Use safe examples or indicate N/A."}
+    validations: {"required":true}
+  - type: textarea
+    id: redacted
+    attributes: {"label":"Redacted screenshots","description":"Use safe examples or indicate N/A."}
+    validations: {"required":false}

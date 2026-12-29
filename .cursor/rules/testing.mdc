@@ -1,0 +1,6 @@
+---
+description: TradeX testing conventions
+globs: "tests/**/*"
+alwaysApply: false
+---
+Follow docs/TESTING.md. Reproduce offline, test denial and retries and report actual exits. Preserve architecture tests.

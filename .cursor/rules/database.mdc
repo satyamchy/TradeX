@@ -1,0 +1,6 @@
+---
+description: TradeX database conventions
+globs: "backend/{models,migrations,config}/**/*.py"
+alwaysApply: false
+---
+Preserve composite user keys, forward migrations and transaction boundaries. Roll back failures. Test concurrent writes and uniqueness on supported stores.

@@ -1,0 +1,27 @@
+name: TradeX ci-issue
+on:
+  workflow_run:
+    workflows: ["TradeX regression"]
+    types: [completed]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  manage:
+    if: >-
+      vars.ENABLE_CI_ISSUES == 'true' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+      github.event.workflow_run.conclusion == 'failure'
+    concurrency: tradex-failure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - run: python3 agent-framework/github_ops.py failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

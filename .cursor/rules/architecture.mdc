@@ -1,0 +1,5 @@
+---
+description: TradeX architecture conventions
+alwaysApply: true
+---
+Keep backend/main.py as root. Follow .codex/ARCHITECTURE.md and MODULES.md. M6 stays independent. Use snake_case Python and PascalCase classes.

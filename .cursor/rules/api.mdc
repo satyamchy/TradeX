@@ -1,0 +1,6 @@
+---
+description: TradeX api conventions
+globs: "backend/{routes,controllers,schemas}/**/*.py"
+alwaysApply: false
+---
+Validate Pydantic contracts, preserve HTTP status and error shapes and compare OpenAPI. Follow m1_, m2_, m3_ naming.

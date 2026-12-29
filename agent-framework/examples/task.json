@@ -1,0 +1,32 @@
+{
+  "issue": "Synthetic #42",
+  "role": "bug-fix",
+  "scope": "Mock wallet view",
+  "revision": "example diff v2",
+  "risk": "normal",
+  "reviewer": "Example independent reviewer",
+  "review": "pass",
+  "blockers": [],
+  "next": "Prepare PR for human review",
+  "criteria": {
+    "AC-1": {
+      "description": "Revised balance appears on refresh",
+      "status": "pass",
+      "evidence": "after"
+    }
+  },
+  "evidence": {
+    "before": {
+      "phase": "baseline",
+      "command": "run-tests.cmd frontend",
+      "exit": 1,
+      "result": "Synthetic stale value"
+    },
+    "after": {
+      "phase": "final",
+      "command": "run-tests.cmd frontend",
+      "exit": 0,
+      "result": "Synthetic assertion passed"
+    }
+  }
+}

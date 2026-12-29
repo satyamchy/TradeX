@@ -1,0 +1,6 @@
+---
+description: TradeX frontend conventions
+globs: "frontend/src/**/*.{ts,tsx}"
+alwaysApply: false
+---
+Use typed React components and existing TanStack Query keys. Scope cache to account, invalidate affected data, render loading and error states. Keep streams explicit and avoid redundant requests.

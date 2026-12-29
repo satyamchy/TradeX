@@ -1,0 +1,36 @@
+{
+  "type": [
+    "bug",
+    "feature",
+    "upgrade",
+    "technical-debt",
+    "documentation"
+  ],
+  "status": [
+    "backlog",
+    "in-progress",
+    "blocked",
+    "testing",
+    "review",
+    "ready-to-merge"
+  ],
+  "priority": [
+    "critical",
+    "high",
+    "medium",
+    "low"
+  ],
+  "module": [
+    "frontend",
+    "auth",
+    "database",
+    "m1",
+    "m2",
+    "m3",
+    "m4",
+    "m5",
+    "m6",
+    "ci",
+    "framework"
+  ]
+}

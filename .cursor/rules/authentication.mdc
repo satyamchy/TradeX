@@ -1,0 +1,5 @@
+---
+description: TradeX authentication conventions
+alwaysApply: true
+---
+Check signed session, server permissions and account ownership on every protected operation. Deny by default. No credentials in bundles, fixtures, output or Git.

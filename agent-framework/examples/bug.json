@@ -1,0 +1,14 @@
+{
+  "title": "Paper balance stays stale after a simulated sale",
+  "type": "bug",
+  "priority": "medium",
+  "module": "frontend",
+  "description": "Synthetic example only",
+  "current": "Old amount remains visible",
+  "expected": "Show the server balance",
+  "steps": "Mock a paper sale and return a revised wallet",
+  "environment": "Offline UI fixture",
+  "acceptance": "Show the revised amount after one refresh without reloading",
+  "dependencies": "Mock wallet response",
+  "risks": "Cross-account cache reuse"
+}

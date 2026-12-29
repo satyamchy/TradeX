@@ -1,0 +1,5 @@
+---
+description: TradeX trading conventions
+alwaysApply: true
+---
+Read .codex/DHAN_API.md first per AGENTS.md. Preserve decimal precision with Decimal and explicit rounding at money boundaries. Use atomic writes, idempotency keys and concurrency guards. Reconcile partial and duplicate fills before transitions. Audit actor, time and correlation without sensitive data. M2 advises, M3 authorizes, M4 handles Dhan. No real transactions. Mock all external services.

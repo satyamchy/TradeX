@@ -1,0 +1,6 @@
+---
+description: TradeX backend conventions
+globs: "backend/**/*.py"
+alwaysApply: false
+---
+Keep routes thin, schemas in schemas, queries in models and logic in M1-M6. Jobs call services. Keep public errors safe, log correlation IDs without payloads. Check query counts and avoid blocking async paths.
