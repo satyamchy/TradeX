@@ -15,6 +15,8 @@ TradeX is a paper-first trading desk. Start with [contributor instructions](AGEN
 
 ## Change paths
 
+Use [direct development and testing](docs/DEVELOPMENT.md) by default for small scoped tasks. Features and major architecture changes follow the [managed contract](agent-framework/CONTRACT.md).
+
 For UI refresh bugs trace Paper.tsx through hooks and services to account-scoped query invalidation. For endpoints start at routes and update schema, controller, owning module, OpenAPI checks and [.codex/API.md](.codex/API.md). For persistence review [database boundaries](.codex/DATABASE.md) before model and migration changes. For trading consult [flow](.codex/TRADING_FLOW.md) and [Dhan](.codex/DHAN_API.md) first.
 
 ## Local commands and settings

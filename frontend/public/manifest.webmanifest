@@ -1,0 +1,13 @@
+{
+  "name": "TradeX Workspace",
+  "short_name": "TradeX",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a1019",
+  "theme_color": "#111b29",
+  "icons": [
+    {"src": "/tradex-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/tradex-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

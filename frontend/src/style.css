@@ -261,7 +261,7 @@ p,
     .subpages { gap: 2px }
     .shell {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto minmax(0, 1fr)
+        grid-template-rows: minmax(0, 1fr) auto
     }
 
     nav {
@@ -322,7 +322,30 @@ p,
 .shell main>h1 { letter-spacing:-.5px; font-size:24px }
 .shell table thead { position:sticky; top:0; background:#111b29 }
 @media(max-width:760px){
- .shell aside {display:flex; align-items:center; gap:6px; padding:5px 8px}
+ .shell > aside {
+    grid-row:2;
+    display:flex;
+    align-items:center;
+    gap:6px;
+    padding:6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-top:1px solid #344861;
+ }
+ .shell > aside > button[aria-label="Toggle navigation"] {display:none}
+ .shell > div {min-height:0}
+ .shell > div > header {max-height:38dvh;overflow-y:auto}
+ .shell header .stockSearch section {position:fixed;top:56px;left:3vw;width:94vw}
+ .shell aside nav a.active {box-shadow:inset 0 -3px #64ebc6}
+ .shell aside nav a, .shell .subpages a {display:flex;align-items:center;min-height:44px}
+ .shell aside button, .shell .controls button, .shell .controls select,
+ .shell .stockActions button, .shell .manualRefresh button {min-height:44px}
+ .shell input, .shell textarea, .auth-screen input {font-size:16px;max-width:100%}
+ .shell main section {min-width:0;overflow-wrap:anywhere}
+ .shell main table {display:block;overflow-x:auto;max-width:100%}
+ .shell main td, .shell main th {padding:8px 10px}
+ .shell main .manualRefresh {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .shell main .manualRefresh button {white-space:normal;padding:6px;font-size:13px}
+ .auth-screen {padding:14px}
+ .auth-screen section {min-width:0;padding:22px}
  .shell aside b { display:none }
  .shell aside nav {flex:1;min-width:0}
  .shell aside nav a {margin:0;padding:7px 9px;font-size:13px}
@@ -341,4 +364,8 @@ p,
  .shell header .stockSearch section {padding:8px}
  .shell main .controls {gap:7px}
  .shell main .walletGrid section {padding:14px}
+}
+
+@media(max-width:760px) {
+    .shell main .manualRefresh small {grid-column:1 / -1}
 }

@@ -1,5 +1,7 @@
 # Verified decisions
 
+- 2026-12-30 — [Development workflows](DEVELOPMENT.md) keep small fixes and standalone tests developer-controlled. Features and major architecture changes use a reviewed spec and independent verification. [Shared instructions](../AGENTS.md) retain risk approval in both workflows.
+
 - One public desk root keeps middleware and lifespan composition together. Evidence in [main.py](../backend/main.py).
 - M2 supplies evidence, M3 owns authorization and M4 owns Dhan communication. See [ownership](../.codex/MODULES.md).
 - Windows regression remains the application gate. See [regression.yml](../.github/workflows/regression.yml). Additional tooling runs separately in [engineering.yml](../.github/workflows/engineering.yml).

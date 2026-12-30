@@ -16,6 +16,15 @@ for(const width of [1440,390]){
   await page.setViewportSize({width,height:850})
   const links=page.locator('aside nav a')
   await expect(links).toHaveCount(9)
+  const bar=await page.locator('.shell > aside').boundingBox()
+  if(width===390){
+   expect(bar!.y).toBeGreaterThan(700)
+   expect(bar!.y+bar!.height).toBeCloseTo(850,0)
+   expect((await links.first().boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }else{
+   expect(bar!.y).toBe(0)
+   expect(bar!.width).toBe(210)
+  }
   for(const link of await links.all()){
    const name=await link.getAttribute('aria-label')
    await link.click()
