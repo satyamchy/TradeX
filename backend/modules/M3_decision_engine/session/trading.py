@@ -13,6 +13,7 @@ from modules.M3_decision_engine.session.execution import submit
 from modules.M3_decision_engine.decision import paper_research
 from models.journey import record_decision, history
 from modules.M5_position_monitoring.session_monitor import monitor
+from modules.M6_activity.reports import paper_session_report
 
 log = logging.getLogger(__name__)
 
@@ -27,7 +28,13 @@ def fresh(state):
     )
 
 
-def start(db, cfg):
+def dhan_ready(desk):
+    auth = desk.auth
+    return bool(auth and not getattr(auth, "blocked", False) and not getattr(auth, "closed", False)
+                and auth.status()["status"] == "Active")
+
+
+def start(db, cfg, *, autopilot=False):
     demo = cfg["watchlist"] == ["DEMO"]
     if demo:
         from datetime import timedelta
@@ -52,6 +59,8 @@ def start(db, cfg):
         equity=[],
         latest=[],
     )
+    if autopilot:
+        state["autopilot"] = dict(status="Scheduled", detail="Checking readiness", heartbeat=None)
     reason = repo.check_controls(db, state, "BUY")
     if reason:
         raise ValueError(reason)
@@ -88,13 +97,19 @@ def cancel(db, state, reason):
         decision="BLOCK" if pending["side"] == "BUY" else None,
     )
     state.update(pending=None, force=None)
+    if state.get("autopilot") and state["status"] == "Emergency" and state["position"]:
+        state["force"] = "Emergency exit"
 
 
 def control(desk, cmd):
-    if cmd.action == "Start":
+    scheduled = cmd.action == "Autopilot"
+    if cmd.action in ("Start", "Autopilot"):
         if not cmd.config:
             raise ValueError("Session settings required")
         cfg = cmd.config.model_dump(mode="json")
+        if scheduled and (cfg["mode"] != "PAPER" or "DEMO" in cfg["watchlist"]
+                          or cfg["execution"] != "Automatic" or cmd.authorization):
+            raise ValueError("Autopilot requires Automatic PAPER and an NSE watchlist")
         if cfg["mode"] == "LIVE":
             if cmd.authorization != live_service.CONSENT:
                 raise ValueError("Explicit authorization required")
@@ -103,12 +118,15 @@ def control(desk, cmd):
         state = repo.current(db)
         if not db.claim("command-control", cmd.key):
             return state
-        if cmd.action == "Start":
+        if cmd.action in ("Start", "Autopilot"):
             if state and (
                 state["status"] not in ("Stopped", "Emergency") or state["position"] or state["working"]
             ):
                 raise ValueError("Stop and reconcile the existing session first")
-            return start(db, cfg)
+            if state and state.get("autopilot"):
+                paper_session_report(db, state)
+                repo.save(db, state)
+            return start(db, cfg, autopilot=scheduled)
         if not state or cmd.session_id != state["id"]:
             raise ValueError("Session changed. Refresh before proceeding")
         action = cmd.action
@@ -116,6 +134,12 @@ def control(desk, cmd):
         if action in ("Approve", "Reject"):
             if not pending or str(cmd.approval) != pending["approval"]:
                 raise ValueError("Approval changed or already used")
+            if action == "Approve" and state.get("autopilot"):
+                from utils.nse_session import is_past_entry_cutoff
+                if not dhan_ready(desk):
+                    raise ValueError("Reconnect Dhan before approving")
+                if pending["side"] == "BUY" and (is_past_entry_cutoff() or state["status"] != "Running"):
+                    raise ValueError("Entry window closed")
             if action == "Reject" or not fresh(state):
                 cancel(db, state, "Rejected by user" if action == "Reject" else "Quote expired")
             else:
@@ -124,6 +148,9 @@ def control(desk, cmd):
                     db, state, pending["journey_id"], "Approval", "Approved by user", terms=pending
                 )
                 submit(db, state, pending, approved=True)
+            if state.get("autopilot"):
+                state["autopilot"].update(status="Monitoring" if state["position"] else state["status"],
+                                          detail=state["message"])
         elif action == "Exit":
             if not state["position"] or state["working"] or pending:
                 raise ValueError("No available position")
@@ -133,6 +160,8 @@ def control(desk, cmd):
                 raise ValueError("Only paused sessions can resume")
             if action == "Pause" and state["status"] != "Running":
                 raise ValueError("Session is not running")
+            if state.get("autopilot") and state["status"] == "Emergency" and action != "Emergency":
+                raise ValueError("Emergency stop is latched. Start a new session after reconciliation")
             if pending and pending["side"] == "BUY":
                 cancel(db, state, "Entry cancelled")
             state["status"] = {
@@ -143,6 +172,8 @@ def control(desk, cmd):
             }[action]
             if action == "Emergency":
                 state["force"] = "Emergency exit"
+            if state.get("autopilot"):
+                state["autopilot"].update(status=state["status"], detail="Monitoring open position" if state["position"] else state["status"])
             repo.note(state, "Session", state["status"])
         repo.save(db, state)
         return state
@@ -284,6 +315,8 @@ def cycle(desk):
     old = snapshot(desk)
     if not old:
         return
+    if old.get("autopilot"):
+        raise ValueError("Scheduled sessions advance automatically")
     if old["working"]:
         live_service.dispatch(desk, old)
         return

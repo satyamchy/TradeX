@@ -1,5 +1,7 @@
 # Database
 
+Opt-in paper schedules live in the current trading session JSON under `autopilot`. Missing means disabled. Status, heartbeat, last cycle, session day and latest report survive restart. The existing user-scoped order claims and session bar protect against duplicate fills. No schema migration.
+
 SQLAlchemy metadata is defined in `backend/models/accounts.py` and `backend/models/trading.py`; initialization and forward-compatible upgrades are in `backend/config/init_db.py` and `backend/migrations/desk.py`. SQLite and PostgreSQL are supported. Existing data is upgraded in place; initialization refuses to create a replacement owner when a populated database is inconsistent.
 
 Core identity tables: `users`, `user_settings`, `sessions`. Desk tables are user-scoped: `ai_providers`, `paper_wallets`, `journey_links`, `research_events`, `trading_events`, `operation_requests`, `guardian_settings`, `activity_logs`, scanner runs/results, candidate batches/candidates, analyses, `trading_sessions`, `stock_journeys`, `desk_orders`, and `desk_positions`.

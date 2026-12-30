@@ -39,6 +39,7 @@ export function Setup({start,busy,config,locked}:{start:(v:Row)=>void,busy:boole
   {Object.entries(labels).map(([k,label])=><label key={k}>{label}<input type="number" step="any" value={cfg[k]} onChange={e=>set(k,e.target.value)}/></label>)}
  </div>
  <div className="controls">
+  {!live&&<button disabled={locked||busy||payload.watchlist.includes('DEMO')} onClick={()=>start({action:'Autopilot',config:{...payload,execution:'Automatic'}})}>Schedule automatic paper session</button>}
   <label><input type="checkbox" checked={cfg.trailing} onChange={e=>set('trailing',e.target.checked)}/> Trail stop</label>
   <label><input type="checkbox" checked={cfg.requireApproval} onChange={e=>set('requireApproval',e.target.checked)}/> Require purchase approval</label>
  </div>

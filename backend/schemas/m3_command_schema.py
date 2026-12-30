@@ -36,7 +36,7 @@ class Setup(BaseModel):
 class Command(BaseModel):
     model_config = ConfigDict(extra="forbid")
     key: UUID
-    action: Literal["Start", "Pause", "Resume", "Stop", "Emergency", "Approve", "Reject", "Exit"]
+    action: Literal["Start", "Autopilot", "Pause", "Resume", "Stop", "Emergency", "Approve", "Reject", "Exit"]
     config: Setup | None = None
     session_id: str | None = None
     approval: UUID | None = None

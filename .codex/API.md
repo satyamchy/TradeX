@@ -1,5 +1,7 @@
 # API map
 
+Authenticated POST `/api/v1/command` accepts action `Autopilot` with a new UUID key and Automatic PAPER setup for 1–12 NSE symbols. LIVE, DEMO and live consent are rejected. The command snapshot includes optional `autopilot` status. Use existing Pause, Resume, Stop, Emergency and approval commands. Manual advance is unavailable for scheduled sessions. This opt-in is an exception to manual-only reads.
+
 The public ASGI app is `backend/main.py` and serves `main:app`. Desk endpoints include `/api/v1/health`, authenticated auth/user/broker/trading/command routes, `/api/v1/broker/refresh`, `/api/v1/monitor/refresh`, and the websocket route defined by the desk router. The command routes cover command execution, history, backtests and sessions. Market data is manual-only and responses identify cache timestamp and provider.
 
 The modular API composition in `main.py` mounts `routes.route_pipeline`, which aggregates authentication, account, users, events, screener, stock selection, paper trading, analysis jobs and optional automation/manual-order routes.

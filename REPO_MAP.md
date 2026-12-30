@@ -1,5 +1,7 @@
 # TradeX repository map
 
+For recurring NSE paper trading see [autopilot](backend/modules/M3_decision_engine/session/autopilot.py), [desk scheduler](backend/config/scheduler.py), [Command Center](frontend/src/command/CommandCenter.tsx) and [offline tests](tests/backend/test_autopilot.py).
+
 TradeX is a paper-first trading desk. Start with [contributor instructions](AGENTS.md), [architecture](.codex/ARCHITECTURE.md) and [module entry functions](.codex/MODULES.md).
 
 | Location | Where to start |

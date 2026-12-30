@@ -2,6 +2,10 @@
 .cc section,.cc-history {min-width:0; background:#101925; border-color:#263346}
 .cc-bar,.cc-ticket {display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;margin-bottom:14px}
 .cc h3 {margin-top:0}
+.cc .cc-auto {padding:18px;border:1px solid #28645f;border-radius:12px;margin-bottom:18px}
+.cc-auto strong,.cc-auto a {color:#63e6cd}
+.cc-auto input {width:min(100%,320px);margin:0 0 12px 6px}
+.cc-auto input::placeholder {color:#adc1d8}
 .cc h2 {letter-spacing:-.5px}
 .cc p,.cc .controls,.cc-ticket {margin:10px 0}
 .cc small,.cc-history small {display:block;color:#99acc4}

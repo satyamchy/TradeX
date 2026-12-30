@@ -1,5 +1,7 @@
 # DhanHQ API v2 for TradeX
 
+The explicitly enabled paper autopilot is an additional scheduled consumer of M1 watchlist history through the existing M4-backed data path. It requires active Dhan credentials and matching Dhan candles. It never calls a broker order endpoint or substitutes Yahoo or DEMO. Credential rotation remains with the existing account scheduler. No new Dhan endpoints.
+
 **Reviewed 25 December 2026** against the working tree, the 25 November 2026 Dhan export and the supplied `Dhan-Cursor.zip`. This is the single Dhan API reference for this repository. It records broker contracts, existing Python entry points and requirements for future work. It does not enable any API, scheduler or trading permission.
 
 [Current implementation](#current-implementation) · [Service design](#service-design) · [Authentication](#authentication-and-renewal) · [Manual refresh](#manual-refresh-and-caching) · [Stock selection](#stock-selection-and-instruments) · [Candles](#historical-data-and-provider-selection) · [Orders and risk](#orders-portfolio-and-risk) · [Feeds](#websockets-and-postbacks) · [Limits](#rate-limits-and-errors) · [Offline checks](#offline-checks) · [HTTP registry](#http-registry)

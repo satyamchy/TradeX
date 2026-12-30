@@ -1,0 +1,168 @@
+import asyncio
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from modules.M2_tradingagents.analysis.market import Market
+from modules.M3_decision_engine.session import autopilot as agent
+from modules.M3_decision_engine.session import trading
+from schemas.m3_command_schema import Setup
+from test_auth import fixture_wallet
+from test_command import command
+from utils.nse_session import IST
+
+NOW = datetime(2026, 5, 4, 9, 20, 10, tzinfo=IST)
+CAL = {"2026-01-26"}
+
+
+@pytest.fixture
+def desk(tmp_path):
+    return SimpleNamespace(paper=fixture_wallet(tmp_path / "agent.sqlite"), market=Market(None))
+
+
+@pytest.fixture
+def scheduled(desk, monkeypatch):
+    monkeypatch.setattr(agent, "now_ist", lambda: NOW)
+    monkeypatch.setattr(trading, "now_ist", lambda: NOW)
+    monkeypatch.setattr(trading, "is_nse_cash_session_open", lambda: True)
+    desk.stop_agent = asyncio.Event()
+    desk.auth = SimpleNamespace(status=lambda: {"status": "Active"})
+    command(desk, "Autopilot", config=Setup(watchlist=["INFY"], execution="Automatic"))
+    return desk
+
+
+def test_no_live_or_synthetic(desk):
+    for cfg in [Setup(), Setup(watchlist=["INFY"], mode="LIVE", execution="Automatic")]:
+        with pytest.raises(ValueError, match="Automatic PAPER"):
+            command(desk, "Autopilot", config=cfg)
+    command(desk, "Start", config=Setup())
+    assert not agent.prepare(desk, CAL, NOW)
+
+
+def test_schedule_and_controls(scheduled):
+    d = scheduled
+    assert agent.prepare(d, CAL, NOW.replace(minute=15))["autopilot"]["status"] == "Scanning"
+    for now, calendar in [
+        (NOW, set()),
+        (NOW, {str(NOW.date())}),
+        (NOW.replace(hour=15), CAL),
+        (NOW - timedelta(days=1), CAL),
+    ]:
+        assert not agent.prepare(d, calendar, now)
+    d.auth = None
+    assert not agent.prepare(d, CAL, NOW)
+    assert "Reconnect" in trading.snapshot(d)["autopilot"]["detail"]
+    with pytest.raises(ValueError, match="automatically"):
+        trading.cycle(d)
+    command(d, "Pause")
+    assert not agent.prepare(d, CAL, NOW)
+    command(d, "Resume")
+    command(d, "Emergency")
+    assert not agent.prepare(d, CAL, NOW)
+
+
+def test_late_response_cannot_trade(scheduled, monkeypatch):
+    d = scheduled
+    old = agent.prepare(d, CAL, NOW)
+    assert old["autopilot"]["status"] == "Scanning"
+    monkeypatch.setattr(
+        agent.factors, "load", Mock(return_value={"INFY": [{"time": NOW.timestamp() - 310}]})
+    )
+    command(d, "Stop")
+    agent.execute(d, old)
+    assert trading.snapshot(d)["bar"] == 0
+
+
+def test_data_checks_dedup_and_report(scheduled, monkeypatch):
+    d = scheduled
+    bars = [
+        {
+            "time": int(NOW.timestamp()) - 610,
+            "open": 100,
+            "high": 101,
+            "low": 99,
+            "close": 100,
+            "volume": 1200,
+            "fast": 100,
+            "slow": 99,
+        }
+    ]
+    data = {"symbol": "INFY", "source": "Synthetic replay", "bars": bars}
+    monkeypatch.setattr(d.market, "load", lambda q: data)
+    for source in ["Synthetic replay", "Dhan"]:
+        data["source"] = source
+        agent.execute(d, agent.prepare(d, CAL, NOW))
+        assert trading.snapshot(d)["autopilot"]["status"] == "Blocked"
+    bars[0]["time"] += 300
+    monkeypatch.setattr(agent.factors, "breadth", lambda u: 1)
+    evaluate = Mock(
+        return_value={
+            "decision": "WAIT",
+            "reason": "Test",
+            "score": 0,
+            "points": {},
+            "response": {},
+            "terms": None,
+        }
+    )
+    monkeypatch.setattr(trading.analysis_service, "evaluate", evaluate)
+    old = agent.prepare(d, CAL, NOW)
+    agent.execute(d, old)
+    agent.execute(d, old)
+    evaluate.assert_called_once()
+    assert not agent.prepare(d, CAL, NOW)
+    for _ in range(2):
+        assert not agent.prepare(d, CAL, NOW.replace(hour=15, minute=45))
+    assert trading.snapshot(d)["autopilot"]["report"]["entries"] == 0
+
+
+def test_restart_preserves_position_and_guardian(scheduled, monkeypatch):
+    d = scheduled
+    bars = [
+        {
+            "time": int(NOW.timestamp()) - 310,
+            "open": 100,
+            "high": 101,
+            "low": 99,
+            "close": 100,
+            "previousClose": 99,
+            "volume": 1200,
+            "fast": 100,
+            "slow": 99,
+        }
+    ]
+    monkeypatch.setattr(d.market, "load", lambda q: {"symbol": "INFY", "source": "Dhan", "bars": bars})
+    terms = {"quantity": 10, "limit": "100", "stop": "98", "target": "104", "distance": "2", "risk": "20"}
+    monkeypatch.setattr(
+        trading.analysis_service,
+        "evaluate",
+        lambda *args: {
+            "decision": "BUY",
+            "reason": "Fixture",
+            "score": 90,
+            "points": {},
+            "response": {},
+            "terms": terms,
+        },
+    )
+    agent.execute(d, agent.prepare(d, CAL, NOW))
+    pending = trading.snapshot(d)["pending"]
+    assert pending["side"] == "BUY"
+    d.auth.blocked = True
+    with pytest.raises(ValueError, match="Reconnect"):
+        command(d, "Approve", approval=pending["approval"])
+    d.auth.blocked = False
+    command(d, "Approve", approval=pending["approval"])
+    d.paper.ledger.cache.clear()
+    assert trading.snapshot(d)["position"]["quantity"] == 10
+    command(d, "Stop")
+    later = NOW + timedelta(minutes=5)
+    monkeypatch.setattr(agent, "now_ist", lambda: later)
+    monkeypatch.setattr(trading, "now_ist", lambda: later)
+    bars[0].update(time=int(later.timestamp()) - 310, close=110, high=111)
+    agent.execute(d, agent.prepare(d, CAL, later))
+    state = trading.snapshot(d)
+    assert state["position"] is None
+    assert state["stats"]["closed"] == 1
+    assert state["autopilot"]["status"] == "Stopped"

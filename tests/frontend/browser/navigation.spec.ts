@@ -138,6 +138,7 @@ test('Command Center paper replay and linked exit',async({page})=>{
   }
   throw new Error('No '+side+' approval after 30 DEMO cycles')
  }
+ await click('Advanced · Session setup')
  await click('Start paper session')
  await runUntilApproval('BUY')
  await click('Approve BUY')
@@ -146,6 +147,7 @@ test('Command Center paper replay and linked exit',async({page})=>{
  await runUntilApproval('SELL')
  await click('Approve SELL')
  await expect(desk.locator('.cc-ticket')).toHaveCount(2)
+ await page.getByText('Manual refresh tools',{exact:true}).click()
  await page.getByRole('button',{name:'Refresh view',exact:true}).click()
  await expect(desk.locator('.cc-timeline summary').filter({hasText:'Feedback'})).toBeVisible({timeout:10000})
 })
@@ -188,4 +190,18 @@ test('Manual research and scheduled automatic M2 forwarding',async({page})=>{
  await click('Fetch scanner settings')
  await expect(page.locator('.scanner tbody')).toContainText('Completed')
  await expect(page.locator('.scanner tbody tr')).toHaveCount(3)
+})
+
+test('Paper autopilot persists its schedule and exposes missing Dhan access',async({page})=>{
+ const desk=page.locator('.cc')
+ const click=(name:string)=>desk.getByRole('button',{name,exact:true}).click()
+ await desk.getByLabel('Autopilot NSE symbols').fill('INFY')
+ await click('Enable autopilot')
+ await expect(desk.getByText('Emergency Stop',{exact:true})).toBeVisible()
+ await expect(desk.getByText('Run next cycle',{exact:true})).toHaveCount(0)
+ await expect(desk.locator('.cc-auto')).toContainText('Reconnect Dhan',{timeout:35000})
+ await click('Pause')
+ await expect(desk.getByRole('status')).toHaveText('Paused')
+ await click('Stop')
+ await expect(desk.getByText('Enable autopilot',{exact:true})).toBeVisible()
 })

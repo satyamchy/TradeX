@@ -7,16 +7,19 @@ from utils.nse_session import ist
 from utils.nse_session import now_ist
 
 
-def load(desk, cfg):
+def load(desk, cfg, *, strict=False):
     end = now_ist().date()
     if cfg["watchlist"] == ["DEMO"]:
         from datetime import date
 
         end = date.fromisoformat(cfg["replayEnd"]) if "replayEnd" in cfg else end - timedelta(days=1)
-    return {
-        s: desk.market.load(Query(symbol=s, source="DHAN", refresh=True, end=end, start=end - timedelta(days=10)))["bars"]
-        for s in cfg["watchlist"]
-    }
+    result = {}
+    for symbol in cfg["watchlist"]:
+        data = desk.market.load(Query(symbol=symbol, source="DHAN", refresh=True, end=end, start=end - timedelta(days=10)))
+        if strict and (data.get("source") != "Dhan" or data.get("symbol") != symbol):
+            raise ValueError("Expected verified Dhan market data")
+        result[symbol] = data["bars"]
+    return result
 
 
 def snapshot(symbol, bars):

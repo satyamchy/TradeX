@@ -1,5 +1,7 @@
 # Module map
 
+M3 session/autopilot.py coordinates scheduled paper sessions. M1 loads watchlist histories, M2 supplies local technical evidence, M3 checks policy, M4 simulates fills, M5 evaluates completed candles and the M6 event ledger receives the daily summary. The job calls services directly under config/scheduler.py.
+
 | Directory under backend/modules | Ownership | Example |
 |---|---|---|
 | M1_stock_selection | Discovery, filters and scanner batches | Screen candidates by liquidity |

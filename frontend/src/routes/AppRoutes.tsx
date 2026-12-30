@@ -102,12 +102,14 @@ export default function AppRoutes(){
  <Link to={url('/profile')}>{user.username}</Link></header>
  <main key={url(pathname)}><h1>{active}<HelpButton label={tabs[pathname][0]}/></h1>
  {Object.keys(tabs).length>1&&<div className="subpages">{Object.entries(tabs).map(([path,[name]])=><Link key={path} className={pathname===path?'active':''} to={url(path)}>{name}</Link>)}</div>}
+ <details open={active!=='Dashboard'}><summary>Manual refresh tools</summary>
  <div className="controls manualRefresh">
  <button disabled={refresh.isPending} onClick={()=>refresh.mutate('')}>Refresh view</button>
  <button disabled={refresh.isPending} onClick={()=>refresh.mutate('broker/refresh')}>Refresh Dhan books</button>
  {['Trading','Portfolio'].includes(active)&&<button disabled={refresh.isPending} onClick={()=>refresh.mutate('monitor/refresh')}>Run paper monitoring</button>}
  <small>Manual refresh · Dhan {a.stale?'stale · ':''}{a.synced||'not fetched'} · {online?'Workspace stream on':'Stream off'}</small>
  </div>
+ </details>
  {refresh.error&&<p role="alert">{refresh.error.message}</p>}
  {a.tokenStatus?.error&&<div role="alert" className="notice">{a.tokenStatus.error} <Link to={url('/settings')}>Dhan settings</Link></div>}
  {isError&&<div className="notice">Connection lost · balances may be stale</div>}

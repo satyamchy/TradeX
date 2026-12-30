@@ -14,6 +14,7 @@ from modules.M4_execution.gateways.dhan_auth import Account
 from modules.M4_execution.gateways.dhan_service import SingleFlight
 from modules.M2_tradingagents.analysis.market import Market
 from modules.M3_decision_engine.session.paper import PaperBroker
+from modules.M3_decision_engine.session import autopilot
 from modules.M5_position_monitoring.guardian.service import GuardianService
 
 from hashlib import sha256
@@ -66,6 +67,8 @@ class Desks:
             if auth:
                 await asyncio.to_thread(auth.maintain)
                 state.tasks.append(asyncio.create_task(auth.schedule()))
+            state.stop_agent = asyncio.Event()
+            state.agent_task = asyncio.create_task(autopilot.worker(state))
             self.items[user.id] = state
             return state
 
@@ -75,6 +78,8 @@ class Desks:
             if not state:
                 return
             state.scanner.cancel.set()
+            state.stop_agent.set()
+            await state.agent_task
             for task in state.tasks:
                 task.cancel()
             await asyncio.gather(*state.tasks,return_exceptions=True)

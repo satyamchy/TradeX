@@ -19,3 +19,21 @@ def performance(store, sessions, owner, mode, min_samples):
         report = evaluate(session, owner, mode, features, min_samples)
     return {**report, "feature_history_available": available}
 
+
+def paper_session_report(db, state):
+    """Record once per session day, including when a session is replaced."""
+    agent = state.get("autopilot") or {}
+    day = agent.get("sessionDay")
+    if not day:
+        return
+    if agent.get("report", {}).get("day") == day:
+        return
+    daily = state["daily"] if state["daily"]["day"] == day else {"count": 0, "net": "0"}
+    summary = {
+        "day": day,
+        "entries": daily["count"],
+        "net": daily["net"],
+        "unresolved": bool(state["position"] or state["pending"]),
+    }
+    agent["report"] = summary
+    db.event("autopilot", "NSE", state["id"], dict(module="M6", action="Paper daily report", **summary))
