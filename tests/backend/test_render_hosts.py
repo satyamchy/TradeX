@@ -1,7 +1,6 @@
 import pytest
-from fastapi.testclient import TestClient
-
 from config.settings import trusted_hosts, trusted_origins
+from fastapi.testclient import TestClient
 from main import create_app
 
 
@@ -13,6 +12,10 @@ def test_render_probes_and_host_isolation(monkeypatch, tmp_path):
     client = TestClient(create_app(), follow_redirects=False)
     for host in ("desk-test.onrender.com", "api.example", "127.0.0.1:10000", "localhost"):
         assert client.head("/", headers={"host": host}).status_code == 200
+        ping = client.get("/ping", headers={"host": host})
+        assert ping.status_code == 200
+        assert ping.json() == {"service": "TradeX", "status": "ok"}
+        assert ping.headers["cache-control"] == "no-store"
         response = client.get("/scanner", headers={"host": host})
         assert response.status_code == 200
         assert response.json()["status"] == "ok"

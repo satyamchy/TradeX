@@ -1,5 +1,7 @@
 # API map
 
+Public `GET /ping` returns HTTP 200 with `{"service":"TradeX","status":"ok"}` for process liveness. It requires no session and performs no database or broker calls. It does not check worker readiness.
+
 Authenticated POST `/api/v1/command` accepts action `Autopilot` with a new UUID key and Automatic PAPER setup for 1–12 NSE symbols. LIVE, DEMO and live consent are rejected. The command snapshot includes optional `autopilot` status. Use existing Pause, Resume, Stop, Emergency and approval commands. Manual advance is unavailable for scheduled sessions. This opt-in is an exception to manual-only reads.
 
 The public ASGI app is `backend/main.py` and serves `main:app`. Desk endpoints include `/api/v1/health`, authenticated auth/user/broker/trading/command routes, `/api/v1/broker/refresh`, `/api/v1/monitor/refresh`, and the websocket route defined by the desk router. The command routes cover command execution, history, backtests and sessions. Market data is manual-only and responses identify cache timestamp and provider.
