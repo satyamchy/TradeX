@@ -1,5 +1,9 @@
 # TradeX repository map
 
+The [Paper logs page](frontend/src/command/PaperLogs.tsx) filters daily audit events in the browser. See [deployment readiness and log review](docs/PAPER-AUTOPILOT-LOGS.md).
+
+Paper autopilot diagnostics use [AgentHealth](frontend/src/command/AgentHealth.tsx) and [session audit queries](backend/models/trading_session.py). See the [log review guide](docs/PAPER-AUTOPILOT-LOGS.md) for the daily JSON download and analysis prompt.
+
 For recurring NSE paper trading see [autopilot](backend/modules/M3_decision_engine/session/autopilot.py), [desk scheduler](backend/config/scheduler.py), [Command Center](frontend/src/command/CommandCenter.tsx) and [offline tests](tests/backend/test_autopilot.py).
 
 TradeX is a paper-first trading desk. Start with [contributor instructions](AGENTS.md), [architecture](.codex/ARCHITECTURE.md) and [module entry functions](.codex/MODULES.md).

@@ -115,6 +115,63 @@ def test_data_checks_dedup_and_report(scheduled, monkeypatch):
     for _ in range(2):
         assert not agent.prepare(d, CAL, NOW.replace(hour=15, minute=45))
     assert trading.snapshot(d)["autopilot"]["report"]["entries"] == 0
+    from utils.nse_session import now_ist
+    d.paper.ledger.cache.clear()
+    with d.paper.transaction() as db:
+        logs = agent.repo.audit_day(db, now_ist().date())["events"]
+        assert not agent.repo.audit_day(db, now_ist().date() - timedelta(days=1))["events"]
+    assert sum(item["stage"] == "Summary" for item in logs) == 1
+    choices = [item for item in logs if item["stage"] == "Selection"]
+    assert len(choices) == 1
+    assert choices[0]["reason"] == "Test" and choices[0]["decision"] == "WAIT"
+    assert choices[0]["symbol"] == "INFY" and choices[0]["threshold"] == 60
+    assert all(item["reason"] for item in logs)
+
+
+def test_paper_calendar_fallback():
+    dates = agent.paper_calendar(set(), 2027)
+    assert "2027-01-01" not in dates and "2027-01-26" in dates and len(dates) == 10
+    assert not agent.paper_calendar(set(), 2028)
+    assert agent.paper_calendar({"2027-01-01"}, 2027) == {"2027-01-01"}
+
+
+def test_denied_history_identifies_stage_without_provider_body(scheduled, monkeypatch):
+    from utils.nse_session import now_ist
+
+    d = scheduled
+    monkeypatch.setattr(d.market, "load", Mock(side_effect=PermissionError("sensitive fixture")))
+    assert agent.execute(d, agent.prepare(d, CAL, NOW)) == "retry"
+    with d.paper.transaction() as db:
+        rows = agent.repo.audit_day(db, now_ist().date())["events"]
+    assert "sensitive fixture" not in str(rows)
+    failure = next(r for r in rows if r["stage"] == "Candle error")
+    assert (failure["symbol"], failure["minutes"], failure["provider"]) == ("INFY", 5, "Dhan")
+    assert "Data API" in failure["reason"]
+    assert not trading.snapshot(d)["orders"]
+
+
+def test_january_first_2027_schedule(scheduled, monkeypatch):
+    d = scheduled
+    day = datetime(2027, 1, 1, 8, 45, tzinfo=IST)
+    holidays = agent.paper_calendar(set(), 2027)
+    assert not agent.prepare(d, None, day)
+    assert agent.prepare(d, None, day.replace(hour=9, minute=0)) == "calendar"
+    opening = day.replace(hour=9, minute=15)
+    assert not agent.prepare(d, CAL, opening)
+    assert "calendar unavailable" in trading.snapshot(d)["autopilot"]["detail"]
+    monkeypatch.setattr(agent, "now_ist", lambda: opening)
+    monkeypatch.setattr(d.market, "load", lambda q: {
+        "symbol": "INFY", "source": "Dhan", "bars": [{"time": int(opening.timestamp())-65000}]
+    })
+    agent.execute(d, agent.prepare(d, holidays, opening))
+    assert not agent.prepare(d, holidays, opening + timedelta(minutes=4))
+    assert trading.snapshot(d)["bar"] == 0
+    assert agent.prepare(d, holidays, opening + timedelta(minutes=5))["autopilot"]["status"] == "Scanning"
+    assert not agent.prepare(d, holidays, day.replace(hour=14, minute=45))
+    assert not agent.prepare(d, holidays, day.replace(hour=15, minute=45))
+    assert trading.snapshot(d)["autopilot"]["report"]["day"] == "2027-01-01"
+    assert not agent.prepare(d, holidays, opening + timedelta(days=1))
+    assert not agent.prepare(d, holidays, opening.replace(day=26))
 
 
 def test_restart_preserves_position_and_guardian(scheduled, monkeypatch):

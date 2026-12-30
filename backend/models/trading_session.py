@@ -34,9 +34,38 @@ def save(db, state, *, new=False):
         db.save(t.preferences, "name", "daily_" + state["config"]["mode"], state["daily"])
 
 
+def audit(db, state, stage, reason, *, symbol=None, **facts):
+    """Only structured paper evidence. Never attach provider responses or account records."""
+    if state.get("autopilot") and state["config"]["mode"] == "PAPER":
+        db.event("paper_agent", "NSE", state["id"], {
+            "action": stage, "reason": reason, "symbol": symbol,
+            "bar": state["bar"], "strategy": state["config"]["strategy"], "provider": "Dhan", **facts,
+        })
+
+
+def audit_day(db, day):
+    from datetime import datetime, time, timedelta, timezone
+    from utils.nse_session import IST
+
+    start = datetime.combine(day, time.min, IST).astimezone(timezone.utc)
+    e = t.research_events.c
+    query = db.query(t.research_events).where(
+        e.source == "paper_agent", e.created_at >= start, e.created_at < start + timedelta(days=1)
+    ).order_by(e.created_at, e.id)
+    rows = []
+    for row in db.conn.execute(query).mappings():
+        stamp = row["created_at"]
+        at = (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).astimezone(IST)
+        rows.append({"at": at.isoformat(), "session": row["position_ref"], "stage": row["action"],
+                     "symbol": row["symbol"], **{k: v for k, v in row["details"].items() if not k.startswith("_")}})
+    return {"day": day.isoformat(), "timezone": "Asia/Kolkata", "mode": "PAPER", "events": rows}
+
+
 def journal(db, state, key, stage, reason, **fields):
     append(db, key, stage, reason, **fields)
     source = fields.get("fill") or fields.get("terms") or state.get("position") or {}
+    audit(db, state, stage, reason, symbol=source.get("symbol"), journey=key,
+          terms={k: source[k] for k in ("side", "quantity", "limit", "stop", "target", "fill", "net", "mark") if k in source})
     assessment = source.get("assessment")
     if assessment:
         module = {"Monitoring":"M5","Execution":"M4","Exit":"M4"}.get(stage,"M3")

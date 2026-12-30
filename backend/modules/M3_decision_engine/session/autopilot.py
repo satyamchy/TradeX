@@ -13,6 +13,20 @@ from utils.nse_session import is_nse_cash_session_open, is_past_entry_cutoff, no
 log = logging.getLogger(__name__)
 
 
+# NSE/CMTR/78111, 22 December 2026. Cash-market weekday closures only.
+# Keep the fallback local to scheduled paper sessions. Special sessions are excluded.
+CASH_HOLIDAYS_2027 = frozenset(
+    "2027-01-26 2027-03-10 2027-03-22 2027-03-26 2027-04-14 2027-04-15 "
+    "2027-04-19 2027-05-17 2027-06-16 2027-10-29".split()
+)
+
+
+def paper_calendar(dates, year):
+    if year == 2027 and not any(day.startswith("2027-") for day in dates):
+        return set(dates) | CASH_HOLIDAYS_2027
+    return dates
+
+
 def eligible(state):
     return bool(
         state
@@ -28,6 +42,7 @@ def eligible(state):
 
 def readiness(db, desk, state):
     reason = repo.check_controls(db, state, "SELL" if state["position"] else "BUY")
+    state["autopilot"]["riskBlock"] = reason
     if reason:
         return reason
     if not trading.dhan_ready(desk):
@@ -36,6 +51,8 @@ def readiness(db, desk, state):
 
 def mark(db, state, now, status, detail, **fields):
     agent = state["autopilot"]
+    if (agent["status"], agent["detail"]) != (status, detail) or "lastCycle" in fields:
+        repo.audit(db, state, status, detail, watchlist=state["config"]["watchlist"])
     agent.update(status=status, detail=detail, heartbeat=now.isoformat(timespec="minutes"), **fields)
     repo.save(db, state)
 
@@ -113,11 +130,15 @@ def execute(desk, old):
     cfg = old["config"]
     if old["position"]:
         cfg = dict(cfg, watchlist=[old["position"]["symbol"]])
+    problem = None
     try:
         universe = factors.load(desk, cfg, strict=True)
         stamps = {bars[-1]["time"] for bars in universe.values()}
         if len(stamps) != 1 or set(universe) != set(cfg["watchlist"]):
             raise ValueError("Incomplete candles")
+    except factors.CandleFailure as exc:
+        problem = exc
+        universe = None
     except (OSError, ValueError, LookupError, TypeError):
         universe = None
     with desk.paper.transaction() as db:
@@ -128,6 +149,16 @@ def execute(desk, old):
         reason = readiness(db, desk, state)
         if not is_nse_cash_session_open(now) or (not state["position"] and is_past_entry_cutoff(now)):
             reason = "Trading window closed"
+        if problem and not reason:
+            detail = f"Dhan five-minute candles for {problem.symbol}: {problem}"
+            repo.audit(db, state, "Candle error", str(problem), symbol=problem.symbol,
+                       provider="Dhan", minutes=5, outcome="error")
+            mark(db, state, now, "Blocked", detail, dataFailure=True)
+            return "retry"
+        if not reason and universe:
+            for symbol, bars in universe.items():
+                repo.audit(db, state, "Candle fetch", "Dhan watchlist history received", symbol=symbol,
+                           provider="Dhan", minutes=5, candle=bars[-1]["time"], count=len(bars))
         if not reason and universe and now.time() < time(9, 20):
             return mark(
                 db,
@@ -144,8 +175,16 @@ def execute(desk, old):
             or next(iter(stamps)) != int(now.timestamp()) // 300 * 300 - 300
             or now.timestamp() % 300 >= 105
         ):
+            for symbol in cfg["watchlist"]:
+                repo.audit(db, state, "Candle validation", "Missing, stale or misaligned five-minute candles",
+                           symbol=symbol, outcome="error", expected=int(now.timestamp()) // 300 * 300 - 300,
+                           received=universe[symbol][-1]["time"] if universe else None)
+            state["autopilot"]["dataFailure"] = True
             mark(db, state, now, "Blocked", "Missing or stale Dhan candles · retrying")
             return "retry"
+        state["autopilot"]["dataFailure"] = False
+        repo.audit(db, state, "Market data", "Aligned, completed five-minute Dhan candles",
+                   candle=next(iter(stamps)), symbols=list(universe))
         trading.advance(db, state, universe)
         status = (
             "Awaiting approval" if state["pending"] else "Monitoring" if state["position"] else "Running"
@@ -155,11 +194,11 @@ def execute(desk, old):
         mark(db, state, now, status, state["message"], lastCycle=now.isoformat(timespec="seconds"))
 
 
-def failed(desk):
+def failed(desk, step):
     with desk.paper.transaction() as db:
         state = repo.current(db)
         if eligible(state):
-            mark(db, state, now_ist(), "Blocked", "Cycle failed - check session and data. Retrying.")
+            mark(db, state, now_ist(), "Blocked", f"{step} failed. Retrying.")
 
 
 async def worker(desk):
@@ -167,6 +206,7 @@ async def worker(desk):
     calendar = day = retry = None
     delay = 15
     while not desk.stop_agent.is_set():
+        step = "Account and schedule checks"
         try:
             now = now_ist()
             if day != now.date() or (retry and now >= retry):
@@ -175,16 +215,20 @@ async def worker(desk):
             if desk.stop_agent.is_set():
                 return
             if state == "calendar":
-                calendar = await nse_public.load_holidays()
+                step = "NSE trading calendar"
+                dates = await nse_public.load_holidays()
+                calendar = paper_calendar(dates, now.year)
                 if not any(d.startswith(str(now.year) + "-") for d in calendar):
                     retry = now + timedelta(minutes=5)
                 continue
+            if state:
+                step = "Position monitoring" if state["position"] else "Watchlist evaluation"
             outcome = await asyncio.to_thread(execute, desk, state) if state else None
             delay = min(60, delay * 2) if outcome == "retry" else 15
         except Exception as exc:  # noqa: BLE001 - keep this desk alive without logging broker payloads
             log.warning("Paper autopilot unavailable (%s)", type(exc).__name__)
             try:
-                await asyncio.to_thread(failed, desk)
+                await asyncio.to_thread(failed, desk, step)
             except Exception:  # noqa: BLE001 - the ledger itself can be unavailable during recovery
                 log.warning("Paper autopilot status could not be saved")
         try:

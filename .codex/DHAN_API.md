@@ -1,5 +1,9 @@
 # DhanHQ API v2 for TradeX
 
+Paper history failures identify the symbol, candle stage and interval using a fixed diagnostic message. Never persist raw SDK error bodies. Dhan account authentication and Data API entitlement are separate checks. Codes DH-902 and 806 warrant checking [Data API access](https://github.com/dhan-oss/dhanhq-skills/blob/main/skills/dhanhq/references/error-codes.md). Renewal alone does not grant access.
+
+The dashboard reports saved token state, expiry and eligibility separately from recent successful candle reads. A locally active token is not a broker login test. Paper log exports exclude credentials, renewal metadata and raw provider payloads. No new Dhan calls are made for these indicators.
+
 The explicitly enabled paper autopilot is an additional scheduled consumer of M1 watchlist history through the existing M4-backed data path. It requires active Dhan credentials and matching Dhan candles. It never calls a broker order endpoint or substitutes Yahoo or DEMO. Credential rotation remains with the existing account scheduler. No new Dhan endpoints.
 
 **Reviewed 25 December 2026** against the working tree, the 25 November 2026 Dhan export and the supplied `Dhan-Cursor.zip`. This is the single Dhan API reference for this repository. It records broker contracts, existing Python entry points and requirements for future work. It does not enable any API, scheduler or trading permission.

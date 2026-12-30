@@ -35,5 +35,7 @@ def paper_session_report(db, state):
         "net": daily["net"],
         "unresolved": bool(state["position"] or state["pending"]),
     }
+    from models.trading_session import audit
+    audit(db, state, "Summary", "Paper session reconciliation", summary=summary)
     agent["report"] = summary
     db.event("autopilot", "NSE", state["id"], dict(module="M6", action="Paper daily report", **summary))

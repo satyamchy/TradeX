@@ -3,6 +3,9 @@ function guide(purpose:string, mechanics:string, steps:string[], example:string,
   return {purpose, mechanics, steps, example, fix, before, next}
 }
 export const guides:Record<string, ReturnType<typeof guide>> = {
+ '/paper-logs':guide('Review paper autopilot decisions and errors.', 'The log uses the IST recording date. Selecting a date does not contact Dhan or run the agent.',
+ ['Choose the day and click Load log.','Filter by stock, stage or strategy. Expand a row to inspect the evidence.','Download filtered JSON to save all matching events.'],
+ 'Filter INFY by Candle error to investigate a data access failure.', 'Clear filters and load again to include new events. Older sessions may predate logging.', 'Dashboard','Stock journeys'),
  '/journeys':guide('Search every opportunity.', 'Each scan creates an independent journey. Expand the timeline to inspect scores, orders and feedback.', ['Filter by decision or symbol.','Expand Evidence to see inputs.'], 'Search an order journey ID to inspect its risk checks.', 'Clear filters to see older scans.', 'Stock Scanner','Dashboard'),
  '/discoveries':guide('Review persisted discovery history.', 'Scanner results and session decisions share a searchable ledger.', ['Search by symbol or scan ID.','Review selection and rejection reasons.'], 'BLOCK includes failed screening conditions.', 'A manual scan has no fill until an order is recorded.', 'Stock Scanner','Stock journeys'),
  '/command-orders':guide('Reconcile the latest command session.', 'Orders link directly to their originating journey.', ['Choose a filled or pending order.','Review its execution evidence.'], 'A working order awaits broker confirmation.', 'Check uncertain orders on Dhan before taking further action.', 'Dashboard','Stock journeys'),

@@ -1,3 +1,4 @@
+import {PaperLogs} from '../command/PaperLogs'
 import {CommandCenter} from '../command/CommandCenter'
 import {Journeys,Orders} from '../command/Journeys'
 import {HelpButton,HelpProvider} from '../Help'
@@ -79,14 +80,14 @@ export default function AppRoutes(){
  const study=(test=false)=><Study source={source} journey={journey} rule={stock.rule} test={test} symbol={symbol} minutes={minutes}/>
  const paper=(activity=false)=><Paper journey={journey} tab={pathname} wallets={d.wallets} activity={activity} symbol={symbol}/>
  const groups:Record<string,Record<string,[string,React.ReactNode]>>={
-  Dashboard:{'/':['Overview',<><CommandCenter state={d.command}/><Home desk={d}/><Workflow page="Dashboard" desk={d}/></>]},
+  Dashboard:{'/':['Overview',<><CommandCenter state={d.command} account={a}/><Home desk={d}/><Workflow page="Dashboard" desk={d}/></>]},
   Discover:{'/market-watch':['Market Watch',<Market/>],'/scanner':['Stock Scanner',<Scanner live={d.scanner}/>],'/discoveries':['Discovery history',<Journeys/>],'/schedule':['Saved scans & schedule',<Preferences path="schedule"/>]},
   'Stock Workspace':{'/stock':['Overview & chart',<Overview desk={d}/>],'/daily':['Swing & long term',<Daily/>],'/research':['AI research',<Research/>],'/technical':['Technical',<Overview desk={d} technical/>],'/strategies-and-signals':['Signals',study()],'/backtesting':['Backtest',study(true)],'/journey':['View Journey',<Timeline stockOnly/>],'/history':['Stock history',<Table rows={Object.values<Row>(d.wallets).flatMap(s=>s.events||[]).filter(e=>e.symbol===symbol)}/>]},
   Strategies:{'/strategies':['Strategy library',<Library/>],'/compare':['Compare & select',<Library compare/>]},
   Trading:{'/trading':['Manual',paper()],'/command-orders':['Session orders',<Orders state={d.command}/>],'/automation':['Automation',paper()],'/risk':['Risk limits',paper()]},
   Portfolio:{'/positions':['Positions',guardian('Positions')],'/holdings':['Holdings',guardian('Holdings')],'/approvals':['Exit approvals',approvals.length?['Positions','Holdings'].map(book=><div key={book}>{guardian(book,approvals)}</div>):<section>No pending exits</section>]},
   'Orders & Funds':{'/orders':['Orders',<Table rows={a.Orders}/>],'/trades':['Trades',<Table rows={a.Trades}/>],'/funds':['Funds',<Metrics values={{'Available balance':money(a.available),'Used margin':money(a.used),'Last sync · IST':a.synced?.slice(11,19)??'—'}}/>],'/broker-sync':['Broker sync',<section>Dhan · read only · {a.status} · {a.synced||'No sync yet'} <Link to={url('/settings')}>Connection settings</Link> <BrokerAccess account={a}/></section>]},
-  Activity:{'/timeline':['Timeline',<Timeline/>],'/journeys':['Stock journeys',<Journeys/>],'/agents':['Agents',<Agents desk={d}/>],'/outcomes':['Outcomes',<Outcomes/>],'/review':['AI feedback',<Research kind="review"/>],'/decisions':['Decisions',<Timeline filter="M3"/>],'/errors':['Errors',<Timeline filter="errors"/>],'/activity-and-analytics':['Performance & API calls',paper(true)]},
+  Activity:{'/timeline':['Timeline',<Timeline/>],'/paper-logs':['Paper logs',<PaperLogs/>],'/journeys':['Stock journeys',<Journeys/>],'/agents':['Agents',<Agents desk={d}/>],'/outcomes':['Outcomes',<Outcomes/>],'/review':['AI feedback',<Research kind="review"/>],'/decisions':['Decisions',<Timeline filter="M3"/>],'/errors':['Errors',<Timeline filter="errors"/>],'/activity-and-analytics':['Performance & API calls',paper(true)]},
   Settings:{'/profile':['Profile',<Profile/>],'/controls':['Controls',<TradingControls/>],'/settings':['Dhan connection',<><BrokerSettings/><BrokerAccess account={a}/></>],'/providers':['AI providers',<Providers/>],'/notifications':['Notifications',<Preferences path="notifications"/>]}
  }
  if(user.role==='OWNER')groups.Settings['/user-management']=['User Management',<Users/>]

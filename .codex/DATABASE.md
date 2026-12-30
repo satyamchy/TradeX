@@ -1,5 +1,7 @@
 # Database
 
+Paper decision evidence uses user-scoped `research_events` rows with source `paper_agent`. The session ID is in `position_ref`. Stage, symbol and creation time use indexed ledger fields and structured evidence lives in `details`. Query by half-open IST day boundaries converted to UTC. These events survive replacement of the session and are independent of the short dashboard activity list. No historical backfill or new table.
+
 Opt-in paper schedules live in the current trading session JSON under `autopilot`. Missing means disabled. Status, heartbeat, last cycle, session day and latest report survive restart. The existing user-scoped order claims and session bar protect against duplicate fills. No schema migration.
 
 SQLAlchemy metadata is defined in `backend/models/accounts.py` and `backend/models/trading.py`; initialization and forward-compatible upgrades are in `backend/config/init_db.py` and `backend/migrations/desk.py`. SQLite and PostgreSQL are supported. Existing data is upgraded in place; initialization refuses to create a replacement owner when a populated database is inconsistent.

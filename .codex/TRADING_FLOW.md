@@ -2,6 +2,10 @@
 
 ## Recurring paper sessions
 
+If the NSE feed and its cache have no dates for 2027, the scheduled paper worker uses weekday closures from [NSE capital-market circular 78111](https://nsearchives.nseindia.com/content/circulars/CMTR78111.pdf). This fallback is restricted to 2027 regular paper sessions and leaves live readiness untouched. Recheck exchange amendments before relying on the offline calendar. Other years without coverage still block entries.
+
+State transitions, market input checks, per-symbol rankings and reasons, control actions, approvals, paper fills, position monitoring and summaries write evidence in the same ledger transactions. Repeated identical status heartbeats do not create duplicate log entries. The on-demand JSON export contains strategy, symbols and simulated amounts. Review before sharing. The local technical engine does not invoke a hosted LLM.
+
 Enable from the dashboard after reconciling any other session. The worker checks the account, profile controls and Dhan readiness before data reads and again before advancing. It checks readiness even outside market hours, checks the NSE calendar from 09:00 IST, loads watchlist history from 09:15 and evaluates completed five-minute candles from 09:20. Missing current-year holiday data blocks entries. Only regular sessions are supported. No catch-up orders, synthetic fallback, hosted language model calls or live dispatch.
 
 The 14:45 entry cutoff and 15:15 square-off checks apply. Existing wallet and session approvals remain in force, including loss approvals. Stop or pause blocks entries while an open position continues to receive candle checks. Emergency requests an exit subject to fresh prices and approvals. At 15:45 the active worker records a summary for the current session including unresolved exposure. Keep the server awake. A suspended worker cannot monitor positions or issue timely reports.

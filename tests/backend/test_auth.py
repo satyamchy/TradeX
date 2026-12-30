@@ -50,6 +50,18 @@ class AuthTests(unittest.TestCase):
         self.owner = self.c.get(URL+"auth/me").json()
         self.original = self.c.cookies[cookie()]
 
+    def test_paper_log_isolation(self):
+        from utils.nse_session import now_ist
+        body = dict(action="Autopilot", key=str(uuid4()), config=dict(execution="Automatic", watchlist=["INFY"]))
+        self.c.post(URL+"command", json=body).raise_for_status()
+        path = URL+"command/paper-log?day="+str(now_ist().date())
+        rows = self.c.get(path).json()["events"]
+        self.assertEqual(rows[0]["stage"], "Enabled")
+        self.assertNotIn("authorization", rows[0]["config"])
+        self.create("other")
+        self.login("other")
+        self.assertEqual(self.c.get(path).json()["events"], [])
+
     def test_timeline_isolation(self):
         body=dict(wallet="DEMO",action="BUY",key=str(uuid4()))
         self.c.post(URL+"paper",json=body).raise_for_status()

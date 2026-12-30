@@ -26,6 +26,7 @@ class CommandRoute(APIRoute):
 
 
 router = APIRouter(prefix="/api/v1", route_class=CommandRoute)
+router.get("/command/paper-log")(m3_command_controller.paper_log)
 router.post("/command/advance")(m3_command_controller.advance)
 router.post("/command")(m3_command_controller.command)
 router.post("/command/backtest")(m3_command_controller.backtest)

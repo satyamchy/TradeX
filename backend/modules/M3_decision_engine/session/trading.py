@@ -65,6 +65,7 @@ def start(db, cfg, *, autopilot=False):
     if reason:
         raise ValueError(reason)
     repo.note(state, "Session", cfg["mode"] + " session started")
+    repo.audit(db, state, "Enabled", "User enabled scheduled paper trading", config=cfg)
     repo.save(db, state, new=True)
     return state
 
@@ -78,6 +79,9 @@ def propose(db, state, intent):
     else:
         review = review or D(intent["net"]) < 0
     key = intent["journey_id"]
+    repo.audit(db, state, "Paper intent", intent["reason"], symbol=intent["symbol"], journey=key,
+               side=intent["side"], units=intent["quantity"], limit=intent["limit"],
+               approvalRequired=review, execution="Simulated")
     if review:
         state["pending"] = dict(intent, approval=str(uuid4()), bar=state["bar"])
         repo.journal(db, state, key, "Approval", intent["side"] + " approval required", terms=intent)
@@ -130,6 +134,7 @@ def control(desk, cmd):
         if not state or cmd.session_id != state["id"]:
             raise ValueError("Session changed. Refresh before proceeding")
         action = cmd.action
+        repo.audit(db, state, "Control", "User requested " + action)
         pending = state["pending"]
         if action in ("Approve", "Reject"):
             if not pending or str(cmd.approval) != pending["approval"]:
@@ -195,6 +200,7 @@ def discover(db, state, universe):
             if research:
                 result["response"]["assessment"] = research
         except (KeyError, ValueError, ArithmeticError):
+            repo.audit(db, state, "Strategy error", "Incomplete indicator history", symbol=symbol, outcome="error")
             result = dict(
                 decision="BLOCK",
                 reason="Incomplete indicator history",
@@ -207,12 +213,17 @@ def discover(db, state, universe):
     results.sort(key=lambda r: r["score"], reverse=True)
     state["latest"] = []
     candidate = None
-    for r in results:
+    for rank, r in enumerate(results, 1):
         symbol = r["symbol"]
         if r["decision"] == "BUY" and candidate:
             r.update(decision="BLOCK", reason="Higher ranked opportunity selected")
         decision = r["decision"]
         key = record_decision(db, state, r)
+        evidence = r["response"]
+        repo.audit(db, state, "Selection", r["reason"], symbol=symbol, decision=decision,
+                   rank=rank, score=r["score"], threshold=cfg["minScore"], factors=r["points"],
+                   close=universe[symbol][-1]["close"], signal=evidence.get("signal", {}).get("side"),
+                   direction=evidence.get("direction"), journey=key)
         assessment = r["response"].get("assessment")
         if assessment:
             db.event("decision",None,assessment["correlation_id"],dict(module="M3",symbol=symbol,
@@ -269,6 +280,7 @@ def advance(db, state, universe):
     elif state["status"] == "Running":
         reason = repo.check_controls(db, state, "BUY")
         if reason:
+            repo.audit(db, state, "Risk", reason)
             repo.note(state, "Risk", reason)
         else:
             discover(db, state, universe)

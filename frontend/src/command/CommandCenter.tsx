@@ -5,6 +5,7 @@ import {Chart} from '../Chart'
 import {money} from '../components'
 import {Journeys,Orders} from './Journeys'
 import {Sessions} from './Sessions'
+import {AgentHealth} from './AgentHealth'
 import {Setup,Curve} from './Setup'
 import './command.css'
 
@@ -21,7 +22,7 @@ function Agents({s}:{s?:Row}){
  </div>
 }
 
-export function CommandCenter({state:s}:{state?:Row}){
+export function CommandCenter({state:s,account}:{state?:Row,account?:Row}){
  const client=useQueryClient()
  const [focus,select]=useState('')
  const [symbol,pick]=useState('')
@@ -60,13 +61,15 @@ export function CommandCenter({state:s}:{state?:Row}){
   <section className="cc-auto">
    <div className="cc-bar">
     <h2>Paper autopilot</h2>
+    <a href="#/settings">Dhan settings</a>
     <strong role="status">{active&&agent.heartbeat&&Date.now()-Date.parse(agent.heartbeat)>150000?'Worker overdue':agent?.status||'Off'}</strong>
     {!locked&&<button className="cc-primary" disabled={change.isPending||!watchlist.length}
      onClick={()=>change.mutate({action:'Autopilot',config:{...saved,mode:'PAPER',execution:'Automatic',watchlist}})}>Enable autopilot</button>}
    </div>
    {!locked&&<label>NSE watchlist <input aria-label="Autopilot NSE symbols" value={selection} onChange={e=>setSymbols(e.target.value)}/></label>}
    {locked&&!agent&&<p>Stop and reconcile the current session before enabling paper autopilot.</p>}
-   {agent&&<p>{agent.detail} {agent.status==='Blocked'&&agent.detail.includes('Dhan')&&<a href="#/settings">Dhan settings</a>}</p>}
+   {agent&&<p>{agent.detail}</p>}
+   <AgentHealth session={s} account={account} active={active}/>
    {active&&s?.status!=='Running'&&<p>New entries disabled · {s?.status}</p>}
    <small>Trading days · 09:15 IST · Dhan · five-minute candles · local technical analysis · simulated orders only</small>
    {!locked&&<p>{saved?.strategy||'EMA'} · {money(+(saved?.capital||100000))} paper capital · {saved?.requireApproval===false?'Wallet purchase policy applies':'Purchase approval required'} · Loss exits require approval</p>}

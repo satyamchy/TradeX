@@ -1,5 +1,7 @@
 # API map
 
+Authenticated GET `/api/v1/command/paper-log?day=YYYY-MM-DD` returns the caller's paper autopilot events in chronological order for one IST date. The dashboard downloads this response locally as JSON. Viewer access is denied. It does not contact a broker or language model.
+
 Public `GET /ping` returns HTTP 200 with `{"service":"TradeX","status":"ok"}` for process liveness. It requires no session and performs no database or broker calls. It does not check worker readiness.
 
 Authenticated POST `/api/v1/command` accepts action `Autopilot` with a new UUID key and Automatic PAPER setup for 1–12 NSE symbols. LIVE, DEMO and live consent are rejected. The command snapshot includes optional `autopilot` status. Use existing Pause, Resume, Stop, Emergency and approval commands. Manual advance is unavailable for scheduled sessions. This opt-in is an exception to manual-only reads.

@@ -1,7 +1,14 @@
+from datetime import date
+from models import trading_session
 from fastapi import Request, Query
 from modules.M3_decision_engine.session import trading as session_service
 from modules.M2_tradingagents.analysis import backtest as backtest_service
 from schemas.m3_command_schema import Command, Setup
+
+
+def paper_log(request: Request, day: date):
+    with request.state.desk.paper.transaction() as db:
+        return trading_session.audit_day(db, day)
 
 
 def command(body: Command, request: Request):

@@ -4,6 +4,20 @@
 .cc h3 {margin-top:0}
 .cc .cc-auto {padding:18px;border:1px solid #28645f;border-radius:12px;margin-bottom:18px}
 .cc-auto strong,.cc-auto a {color:#63e6cd}
+.agent-signals {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:10px;margin:14px 0}
+.agent-signals>div {padding:12px;background:#0a131f;border:1px solid #26394c;border-radius:8px}
+.agent-signals b {display:block;color:#e3edf7;margin-top:5px;font-size:14px}
+.agent-signals b[class]::before {content:'';display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:#f4c459}
+.agent-signals b.ok::before {background:#45d7a2}
+.agent-signals b.bad::before {background:#ff7878}
+.agent-log {margin:14px 0;border-top:1px solid #284153;padding-top:12px}
+.agent-log summary {cursor:pointer;color:#91d9fe}
+.paper-log details {border-top:1px solid #304153;padding:12px 0}
+.paper-log summary {line-height:1.6;cursor:pointer}
+.paper-log time {color:#92b5d4;font-variant-numeric:tabular-nums;margin-right:12px}
+.paper-log pre {white-space:pre-wrap;overflow-wrap:anywhere}
+.paper-log .controls {flex-wrap:wrap}
+.paper-log input,.paper-log select {max-width:100%}
 .cc-auto input {width:min(100%,320px);margin:0 0 12px 6px}
 .cc-auto input::placeholder {color:#adc1d8}
 .cc h2 {letter-spacing:-.5px}
