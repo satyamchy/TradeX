@@ -15,7 +15,9 @@ class CandleFailure(ValueError):
         super().__init__(reason)
 
 
-def load(desk, cfg, *, strict=False):
+def load(desk, cfg, *, strict=False, provider="DHAN"):
+    if provider != "DHAN" and (provider != "YAHOO_FINANCE" or not strict or cfg.get("mode") != "PAPER"):
+        raise ValueError("Fallback requires scheduled paper mode")
     end = now_ist().date()
     if cfg["watchlist"] == ["DEMO"]:
         from datetime import date
@@ -24,19 +26,25 @@ def load(desk, cfg, *, strict=False):
     result = {}
     for symbol in cfg["watchlist"]:
         try:
-            data = desk.market.load(Query(symbol=symbol, source="DHAN", refresh=True, end=end, start=end - timedelta(days=10)))
+            data = desk.market.load(Query(symbol=symbol, source=provider, refresh=True, end=end, start=end - timedelta(days=10)))
         except Exception as exc:
             if not strict:
                 raise
             reason = "Candle request failed"
-            if isinstance(exc, PermissionError):
+            if provider == "YAHOO_FINANCE":
+                reason = "Yahoo history unavailable"
+            elif isinstance(exc, PermissionError) and str(exc) == "Authentication failed":
+                reason = "Dhan authentication failed"
+            elif isinstance(exc, PermissionError):
                 reason = "Access denied. Check Dhan Data API subscription and token"
             elif isinstance(exc, BlockingIOError):
                 reason = "Dhan rate limit reached"
             elif isinstance(exc, ValueError):
                 reason = "Check NSE symbol, history coverage and candle format"
             raise CandleFailure(symbol, reason) from None
-        if strict and (data.get("source") != "Dhan" or data.get("symbol") != symbol):
+        matches = (data.get("source") == "Dhan" if provider == "DHAN" else
+                   data.get("provider") == "YAHOO_FINANCE" and data.get("source", "").startswith("Yahoo Finance"))
+        if strict and (not matches or data.get("symbol") != symbol):
             raise CandleFailure(symbol, "Unexpected provider or symbol")
         if strict and not data.get("bars"):
             raise CandleFailure(symbol, "No completed candles")

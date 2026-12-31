@@ -4,7 +4,7 @@ Paper history failures identify the symbol, candle stage and interval using a fi
 
 The dashboard reports saved token state, expiry and eligibility separately from recent successful candle reads. A locally active token is not a broker login test. Paper log exports exclude credentials, renewal metadata and raw provider payloads. No new Dhan calls are made for these indicators.
 
-The explicitly enabled paper autopilot is an additional scheduled consumer of M1 watchlist history through the existing M4-backed data path. It requires active Dhan credentials and matching Dhan candles. It never calls a broker order endpoint or substitutes Yahoo or DEMO. Credential rotation remains with the existing account scheduler. No new Dhan endpoints.
+Scheduled paper sessions prefer Dhan. A missing link, denied request, provider error or stale candle allows one complete Yahoo Finance watchlist read. Data denial suppresses Dhan history attempts for an hour. Authentication failures use Account.maintain under existing Web renewal and opt-in recovery checks. A successful rotation allows one immediate history retry. In-app alerts identify unresolved problems. Never use Yahoo in the live gateway or substitute DEMO. No new Dhan endpoints.
 
 **Reviewed 25 December 2026** against the working tree, the 25 November 2026 Dhan export and the supplied `Dhan-Cursor.zip`. This is the single Dhan API reference for this repository. It records broker contracts, existing Python entry points and requirements for future work. It does not enable any API, scheduler or trading permission.
 

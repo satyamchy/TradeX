@@ -51,8 +51,8 @@ def test_schedule_and_controls(scheduled):
     ]:
         assert not agent.prepare(d, calendar, now)
     d.auth = None
-    assert not agent.prepare(d, CAL, NOW)
-    assert "Reconnect" in trading.snapshot(d)["autopilot"]["detail"]
+    assert agent.prepare(d, CAL, NOW)
+    assert "Reconnect" in trading.snapshot(d)["autopilot"]["notice"]
     with pytest.raises(ValueError, match="automatically"):
         trading.cycle(d)
     command(d, "Pause")
@@ -129,6 +129,8 @@ def test_data_checks_dedup_and_report(scheduled, monkeypatch):
 
 
 def test_paper_calendar_fallback():
+    assert agent.paper_calendar(set(), 2026, 12) == {"2026-12-25"}
+    assert not agent.paper_calendar(set(), 2026, 11)
     dates = agent.paper_calendar(set(), 2027)
     assert "2027-01-01" not in dates and "2027-01-26" in dates and len(dates) == 10
     assert not agent.paper_calendar(set(), 2028)
@@ -174,7 +176,8 @@ def test_january_first_2027_schedule(scheduled, monkeypatch):
     assert not agent.prepare(d, holidays, opening.replace(day=26))
 
 
-def test_restart_preserves_position_and_guardian(scheduled, monkeypatch):
+@pytest.mark.parametrize("fallback", [False, True])
+def test_restart_preserves_position_and_guardian(scheduled, monkeypatch, fallback):
     d = scheduled
     bars = [
         {
@@ -189,7 +192,12 @@ def test_restart_preserves_position_and_guardian(scheduled, monkeypatch):
             "slow": 99,
         }
     ]
-    monkeypatch.setattr(d.market, "load", lambda q: {"symbol": "INFY", "source": "Dhan", "bars": bars})
+    def market(q):
+        if fallback and q.source == "DHAN":
+            raise PermissionError("denied")
+        return {"symbol": "INFY", "source": "Yahoo Finance" if fallback else "Dhan",
+                "provider": q.source, "bars": bars}
+    monkeypatch.setattr(d.market, "load", market)
     terms = {"quantity": 10, "limit": "100", "stop": "98", "target": "104", "distance": "2", "risk": "20"}
     monkeypatch.setattr(
         trading.analysis_service,
@@ -206,10 +214,14 @@ def test_restart_preserves_position_and_guardian(scheduled, monkeypatch):
     agent.execute(d, agent.prepare(d, CAL, NOW))
     pending = trading.snapshot(d)["pending"]
     assert pending["side"] == "BUY"
-    d.auth.blocked = True
-    with pytest.raises(ValueError, match="Reconnect"):
-        command(d, "Approve", approval=pending["approval"])
-    d.auth.blocked = False
+    if fallback:
+        assert trading.snapshot(d)["autopilot"]["source"] == "Yahoo Finance"
+        d.auth = None
+    else:
+        d.auth.blocked = True
+        with pytest.raises(ValueError, match="Reconnect"):
+            command(d, "Approve", approval=pending["approval"])
+        d.auth.blocked = False
     command(d, "Approve", approval=pending["approval"])
     d.paper.ledger.cache.clear()
     assert trading.snapshot(d)["position"]["quantity"] == 10
@@ -223,3 +235,65 @@ def test_restart_preserves_position_and_guardian(scheduled, monkeypatch):
     assert state["position"] is None
     assert state["stats"]["closed"] == 1
     assert state["autopilot"]["status"] == "Stopped"
+
+
+def test_entitlement_denial_switches_entire_batch_and_cools_down(scheduled, monkeypatch):
+    desk = scheduled
+    calls = []
+    desk.auth.maintain = Mock()
+    def load(q):
+        calls.append((q.source, q.symbol))
+        if q.source == "DHAN" and q.symbol == "TCS":
+            raise PermissionError("denied")
+        return {"source": "Dhan" if q.source == "DHAN" else "Yahoo Finance - delayed",
+                "symbol": q.symbol, "provider": q.source, "bars": [{"time": NOW.timestamp()-310}]}
+
+    monkeypatch.setattr(desk.market, "load", load)
+    state = trading.snapshot(desk)
+    cfg = dict(state["config"], watchlist=["INFY", "TCS"])
+    data, name, errors, notice, cooldown = agent.paper_history(desk, state, cfg)
+    assert set(data) == {"INFY", "TCS"} and name == "Yahoo Finance"
+    assert errors[0][1] == "TCS" and "Data API" in notice
+    assert calls[-2:] == [("YAHOO_FINANCE", "INFY"), ("YAHOO_FINANCE", "TCS")]
+    desk.auth.maintain.assert_not_called()
+    state["autopilot"]["dhanRetry"] = cooldown
+    calls.clear()
+    agent.paper_history(desk, state, cfg)
+    assert len(calls) == 2 and all(c[0] == "YAHOO_FINANCE" for c in calls)
+    state["config"]["mode"] = "LIVE"
+    with pytest.raises(ValueError):
+        agent.paper_history(desk, state, cfg)
+
+
+def test_missing_token_and_stale_yahoo_block_entries(scheduled, monkeypatch):
+    d = scheduled
+    d.auth = None
+    load = Mock(return_value={"source": "Yahoo Finance", "provider": "YAHOO_FINANCE",
+                              "symbol": "INFY", "bars": [{"time": NOW.timestamp()-610}]})
+    monkeypatch.setattr(d.market, "load", load)
+    assert agent.execute(d, agent.prepare(d, CAL, NOW)) == "retry"
+    assert load.call_args.args[0].source == "YAHOO_FINANCE"
+    state = trading.snapshot(d)
+    assert not state["orders"] and state["autopilot"]["dataFailure"]
+
+
+def test_ai_chain_invalid_quota_then_success(monkeypatch):
+    import httpx
+    from modules.M2_tradingagents.analysis import paper_advice as advice
+
+    for n in ("GROQ_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.setenv(n, "fixture")
+    response = httpx.Response(429, request=httpx.Request("POST", "https://example.invalid"))
+    generate = Mock(side_effect=[{"report": "invalid"},
+                                 httpx.HTTPStatusError("quota", request=response.request, response=response),
+                                 {"report": '[{"symbol":"INFY","trend":"UP"}]'}])
+    monkeypatch.setattr(advice.research, "generate", generate)
+    args = ({"INFY": [{"close": 12}]}, "Yahoo Finance", {})
+    assert advice.review(*args, False, lambda: True) == ("Local technical", {}, [])
+    name, result, attempts = advice.review(*args, True, lambda: True)
+    assert name == "OpenAI" and result == {"INFY": "UP"}
+    assert [n for n, _ in attempts] == ["Groq", "Gemini", "OpenAI"]
+    assert attempts[1][1] == "HTTP 429"
+    assert "fixture" not in str(attempts)
+    with pytest.raises(ValueError):
+        advice.validate('[{"symbol":"INFY","trend":"BUY"}]', {"INFY"})

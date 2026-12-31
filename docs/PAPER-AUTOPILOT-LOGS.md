@@ -8,7 +8,13 @@ Open **Activity → Paper logs** to inspect events by date, stock, stage or stra
 - Check the Dhan settings and confirm renewal before the market opens. For a Web token the worker attempts renewal two hours before expiry. Verify the new expiry on the server. A stopped or sleeping server may miss the window.
 - Check a recent five-minute NSE candle on the deployed backend. A successful Dhan account read can coexist with a denial of quotes and candles. See [Dhan error codes](https://github.com/dhan-oss/dhanhq-skills/blob/main/skills/dhanhq/references/error-codes.md) and [Data API access](https://blog.dhan.co/support/platforms/dhanhq-api/what-are-the-available-api-subscription-plans-and-how-can-i-subscribe-to-them/).
 - Confirm paper autopilot is enabled. At 09:15 IST check for watchlist history. After 09:20 look for the completed 09:15 candle and per-symbol decisions. A decision to wait may be valid. Use the logged reason and score to check it.
-- The paper agent uses local technical analysis. Test hosted LLM inference separately if using discretionary AI research. A model listing alone cannot verify usable quota.
+- Check AI review rows for each hosted attempt and Advisory evidence for the selected provider. A model listing alone cannot verify usable quota.
+
+## Paper fallback
+
+Dhan is preferred. On failure the agent retries the entire watchlist with Yahoo Finance, which may be delayed. Mismatched sources, missing symbols or outdated candles block the cycle. Dhan subscription denials do not trigger token rotation. Reconnection notices appear on the dashboard. Delivery outside the app is not configured.
+
+AI requests contain symbol names and up to six completed closing prices per symbol. Server environment credentials are available only for the owner. Each account can supply encrypted provider credentials. Provider order is Groq, Gemini, OpenAI, OpenRouter and Anthropic. Configure models for the last two through their saved profiles or OPENROUTER_MODEL and ANTHROPIC_MODEL. Calls may use billable quota. Pause the AI agent to skip remote commentary. Model outputs cannot approve trades.
 
 Open **Activity → Paper logs** to inspect events by date, stock, stage or strategy. Select **Errors and blockers only** to narrow the list. Expand an event for its evidence. The filtered JSON contains every matching record in time order, including rows outside the visible page. Load a fresh snapshot before exporting.
 

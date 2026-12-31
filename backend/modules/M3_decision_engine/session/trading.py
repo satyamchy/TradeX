@@ -141,7 +141,8 @@ def control(desk, cmd):
                 raise ValueError("Approval changed or already used")
             if action == "Approve" and state.get("autopilot"):
                 from utils.nse_session import is_past_entry_cutoff
-                if not dhan_ready(desk):
+                yahoo_paper = (state["config"]["mode"] == "PAPER" and state["autopilot"].get("source") == "Yahoo Finance")
+                if not yahoo_paper and not dhan_ready(desk):
                     raise ValueError("Reconnect Dhan before approving")
                 if pending["side"] == "BUY" and (is_past_entry_cutoff() or state["status"] != "Running"):
                     raise ValueError("Entry window closed")

@@ -1,5 +1,7 @@
 # TradeX repository map
 
+See [paper advisory fallback](backend/modules/M2_tradingagents/analysis/paper_advice.py) for ordered AI attempts and output validation, and [trading flow](.codex/TRADING_FLOW.md) for paper candle fallback.
+
 The [Paper logs page](frontend/src/command/PaperLogs.tsx) filters daily audit events in the browser. See [deployment readiness and log review](docs/PAPER-AUTOPILOT-LOGS.md).
 
 Paper autopilot diagnostics use [AgentHealth](frontend/src/command/AgentHealth.tsx) and [session audit queries](backend/models/trading_session.py). See the [log review guide](docs/PAPER-AUTOPILOT-LOGS.md) for the daily JSON download and analysis prompt.

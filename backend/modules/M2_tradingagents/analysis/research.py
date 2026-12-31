@@ -40,15 +40,17 @@ def settings(desk,body=None):
     return {"default":state.get("default"),"profiles":public}
 
 
-def generate(cfg,prompt,model,tokens):
+def generate(cfg,prompt,model,tokens,*,api_key=None):
     name=cfg["provider"]
-    key=decrypt_secret(cfg.get("secret"))
+    key=api_key if api_key is not None else decrypt_secret(cfg.get("secret"))
     headers={}
     if name=="Anthropic":
         headers={"x-api-key":key,"anthropic-version":"2023-06-01"}
     elif key:
         headers={"Authorization":"Bearer "+key}
     payload=dict(model=model,messages=[{"role":"user","content":prompt}],max_tokens=tokens)
+    if api_key is not None and name in ("Gemini", "Groq", "OpenAI"):
+        payload["max_completion_tokens"] = payload.pop("max_tokens")
     response=httpx.post(ENDPOINTS[name],json=payload,headers=headers,timeout=cfg["timeout"],trust_env=False)
     response.raise_for_status()
     data=response.json()

@@ -21,7 +21,7 @@ export function AgentHealth({session,account,active}:{session?:Row,account?:Row,
  const expired=token?.expires&&Date.parse(token.expires)<=Date.now()
  const connected=token?.status==='Active'&&!expired&&!token.error
  const stale=active&&agent?.heartbeat&&Date.now()-Date.parse(agent.heartbeat)>150000
- const fresh=active&&connected&&!stale&&!agent?.dataFailure&&age>=0&&age<300000
+ const fresh=active&&(connected||agent?.source==='Yahoo Finance')&&!stale&&!agent?.dataFailure&&age>=0&&age<300000
  const checked=active&&!stale&&agent?.riskBlock!==undefined
  const entry=log.data?.day===day?log.data:undefined
  function download(){
@@ -33,15 +33,18 @@ export function AgentHealth({session,account,active}:{session?:Row,account?:Row,
   setTimeout(()=>URL.revokeObjectURL(url),1000)
  }
  return <>
+  {active&&agent?.notice&&<p role="alert" className="notice">{agent.notice}</p>}
+  {active&&agent?.source==='Yahoo Finance'&&<p>Yahoo Finance may be delayed. Paper fills only.</p>}
   <div className="agent-signals">
    <Signal name="Dhan connection" tone={connected?'ok':'bad'} text={connected?'Token active':expired?'Token expired':token?.status||'Not connected'}/>
    <Signal name="Market data" tone={fresh?'ok':agent?.dataFailure&&active?'bad':'wait'}
-    text={fresh?'Recent Dhan candles':!connected?'Waiting for Dhan':agent?.dataFailure&&active?'Missing or stale':active?'Awaiting fresh candles':'Not fetching'}/>
-   <Signal name="AI engine" tone={agent?.riskBlock==='Analysis disabled in Profile'&&checked?'bad':'wait'}
-    text={agent?.riskBlock==='Analysis disabled in Profile'&&checked?'Analysis disabled':'Local analysis · LLM off'}/>
+    text={fresh?agent.source==='Yahoo Finance'?'Yahoo Finance (may lag)':'Recent Dhan candles':agent?.dataFailure&&active?'Missing or stale':active?'Waiting for candles':!connected?'Waiting for Dhan':'Not fetching'}/>
+   <Signal name="AI engine" tone={agent?.riskBlock==='Analysis disabled in Profile'&&checked?'bad':active&&agent.advisor&&agent.advisor!=='Local technical'?'ok':'wait'}
+    text={agent?.riskBlock==='Analysis disabled in Profile'&&checked?'Analysis disabled':agent?.advisor?'Last review: '+agent.advisor:'Local analysis · review pending'}/>
    <Signal name="Risk controls" tone={!checked?'wait':agent.riskBlock?'bad':'ok'}
     text={!checked?'Not checked':agent.riskBlock||'Profile checks passed'}/>
   </div>
+  {active&&agent?.trends&&Object.keys(agent.trends).length>0&&<p>Advisory trends · {Object.entries(agent.trends).map(([symbol,trend])=>symbol+' '+trend).join(' · ')}</p>}
   {token?.expires&&<small>Token expiry {new Date(token.expires).toLocaleString('en-IN',ist)} IST · {connected&&token.web?'Web renewal eligible':'Check renewal eligibility'}</small>}
   <p>Next execution · {!active?'Disabled':stale?'Worker overdue':agent.status==='Blocked'?'Blocked · retry pending':agent.status==='Awaiting approval'?'Waiting for approval':agent.detail?.startsWith('Next candle')?agent.detail:'09:15 IST on trading days, then every five minutes'}</p>
   {agent&&session&&<div className="agent-signals">

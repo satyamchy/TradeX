@@ -71,7 +71,7 @@ export function CommandCenter({state:s,account}:{state?:Row,account?:Row}){
    {agent&&<p>{agent.detail}</p>}
    <AgentHealth session={s} account={account} active={active}/>
    {active&&s?.status!=='Running'&&<p>New entries disabled · {s?.status}</p>}
-   <small>Trading days · 09:15 IST · Dhan · five-minute candles · local technical analysis · simulated orders only</small>
+   <small>Trading days · 09:15 IST · Dhan or Yahoo Finance · five-minute candles · advisory AI · simulated orders only</small>
    {!locked&&<p>{saved?.strategy||'EMA'} · {money(+(saved?.capital||100000))} paper capital · {saved?.requireApproval===false?'Wallet purchase policy applies':'Purchase approval required'} · Loss exits require approval</p>}
    {agent?.lastCycle&&<p>Last completed cycle {agent.lastCycle.slice(0,16).replace('T',' ')} IST</p>}
    {active&&agent.heartbeat&&<small>Worker last checked {agent.heartbeat.slice(0,16).replace('T',' ')} IST</small>}
@@ -95,7 +95,7 @@ export function CommandCenter({state:s,account}:{state?:Row,account?:Row}){
   {setup&&<Setup config={cfg} locked={locked} start={v=>change.mutate(v)} busy={change.isPending}/>}
   {s&&<>
    <div className="cc-metrics">{Object.entries(metrics).map(([k,v])=><div key={k}>{k}<b>{v}</b></div>)}</div>
-   <p>{cfg.execution} · {cfg.strategy} · {s.demo?'Synthetic replay':'Dhan'} · {cfg.watchlist.join(', ')} · {s.message}</p>
+   <p>{cfg.execution} · {cfg.strategy} · {s.demo?'Synthetic replay':agent?.source||'Dhan'} · {cfg.watchlist.join(', ')} · {s.message}</p>
    <small>Pause and Stop block entries while monitoring continues. Emergency Stop requests an exit subject to controls, data freshness and approvals. These controls apply to this session.</small>
    {a&&<div className="notice controls">
     <b>{cfg.mode} · {a.side} {a.quantity} {a.symbol} at {money(a.limit)}</b>

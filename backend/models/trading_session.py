@@ -39,8 +39,15 @@ def audit(db, state, stage, reason, *, symbol=None, **facts):
     if state.get("autopilot") and state["config"]["mode"] == "PAPER":
         db.event("paper_agent", "NSE", state["id"], {
             "action": stage, "reason": reason, "symbol": symbol,
-            "bar": state["bar"], "strategy": state["config"]["strategy"], "provider": "Dhan", **facts,
+            "bar": state["bar"], "strategy": state["config"]["strategy"], "provider": state["autopilot"].get("source", "Pending"), **facts,
         })
+
+
+def paper_advisors(db):
+    user = db.conn.get(User, db.uid)
+    enabled = bool(user and user.active and user.role in ("OWNER", "TRADER") and db.settings().ai_analysis
+                   and (db.state(t.preferences, "name", "agents") or {}).get("ai", True))
+    return enabled, bool(enabled and user.role == "OWNER"), db.state(t.preferences, "name", "providers") or {}
 
 
 def audit_day(db, day):

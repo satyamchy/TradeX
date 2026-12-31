@@ -126,6 +126,8 @@ class History:
                     if not isinstance(exc, PermissionError) and CANDLE_DENIED not in str(exc):
                         raise
                     if mode == "DHAN":
+                        if str(exc) == "Authentication failed":
+                            raise Denied("Authentication failed") from None
                         raise Denied(CANDLE_DENIED) from None
                     denied = True
             if denied or mode == "YAHOO_FINANCE":
